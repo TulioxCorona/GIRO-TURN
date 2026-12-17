@@ -103,6 +103,10 @@ export class Cube3D {
   private compensate = true;
   private sliceQ = new THREE.Quaternion();
   private sliceAnim: { base: THREE.Quaternion; move: string; t0: number; dur: number } | null = null;
+  /** Capas del medio con giroscopio: compensación que se ajusta a lo que mide el sensor. */
+  private gyroSlices: { axis: THREE.Vector3; angle: number; t0: number; born: number; m0: THREE.Quaternion }[] = [];
+  private gsQ = new THREE.Quaternion();
+  private gsTmp = new THREE.Quaternion();
   private lastPush: { move: string; at: number; paired: boolean } | null = null;
   private tmpRoot = new THREE.Quaternion();
   private target = HOME.clone();
@@ -215,12 +219,20 @@ export class Cube3D {
     if (!p) return;
     const nowMs = performance.now();
     const prev = this.lastPush;
-    const isPair = this.compensate && !!prev && !prev.paired && isSlicePair(prev.move, move) &&
+    const slice = !!prev && !prev.paired && isSlicePair(prev.move, move) &&
       (pair ?? nowMs - prev.at <= SLICE_WINDOW);
-    this.lastPush = { move, at: nowMs, paired: isPair };
+    const isPair = this.compensate && slice;
+    this.lastPush = { move, at: nowMs, paired: slice };
     if (isPair) {
       this.finishSlice();
       this.sliceAnim = { base: this.sliceQ.clone(), move, t0: -1, dur: 90 };
+    } else if (slice && !this.manual) {
+      // Con giroscopio: se compensa de inmediato y se mide si el sensor también vio girar
+      // el centro. Si lo vio, la compensación se desvanece; si no, se queda.
+      const q = compensation(move, 1);
+      const sinH = Math.hypot(q.x, q.y, q.z);
+      const axis = new THREE.Vector3(q.x, q.y, q.z).divideScalar(sinH || 1);
+      this.gyroSlices.push({ axis, angle: 2 * Math.atan2(sinH, q.w), t0: -1, born: nowMs, m0: this.motion.clone() });
     }
     const n = NORMAL[p.face];
     // Un giro de la misma capa o de otro eje termina al instante; las capas paralelas
@@ -282,7 +294,7 @@ export class Cube3D {
   }
 
   /** Quita la compensación acumulada (nueva mezcla, cubo marcado como resuelto…). */
-  resetSlice() { this.sliceAnim = null; this.sliceQ.identity(); this.lastPush = null; this.dirty = true; }
+  resetSlice() { this.sliceAnim = null; this.gyroSlices = []; this.gsQ.identity(); this.sliceQ.identity(); this.lastPush = null; this.dirty = true; }
 
   setSlice(q: THREE.Quaternion) { this.sliceAnim = null; this.sliceQ.copy(q); this.lastPush = null; this.dirty = true; }
 
@@ -469,6 +481,7 @@ export class Cube3D {
       this.dirty = true;
     }
     this.lastFrame = now;
+    if (this.gyroSlices.length) { this.stepGyroSlices(now); this.dirty = true; }
 
     if (this.manual) return;
     for (const a of [...this.anims]) {
@@ -487,11 +500,35 @@ export class Cube3D {
       if (this.hint) this.updateHint();
     }
     if (this.dirty && visible) {
-      this.root.quaternion.copy(this.current).multiply(sliceNow);
+      this.root.quaternion.copy(this.current).multiply(sliceNow).multiply(this.gsQ);
       this.renderer.render(this.scene, this.camera);
       this.dirty = false;
       this.afterRender?.(this.canvas);
     }
+  }
+
+  private stepGyroSlices(now: number) {
+    this.gsQ.identity();
+    const keep: typeof this.gyroSlices = [];
+    for (const g of this.gyroSlices) {
+      if (g.t0 < 0) g.t0 = now;
+      const t = Math.min(1, (now - g.t0) / 90);
+      const e = 1 - Math.pow(1 - t, 3);
+      // Cuánto giró el sensor alrededor de ese eje desde el giro (0 = nada, 1 = todo)
+      const d = this.gsTmp.copy(g.m0).invert().multiply(this.motion);
+      let th = 2 * Math.atan2(d.x * g.axis.x + d.y * g.axis.y + d.z * g.axis.z, d.w);
+      if (th > Math.PI) th -= 2 * Math.PI; else if (th < -Math.PI) th += 2 * Math.PI;
+      const r = Math.max(0, Math.min(1, th / g.angle));
+      const age = now - g.born;
+      if (age > 1500 && r > 0.5) continue;                 // el sensor lo midió: ya no hace falta
+      if (age > 700 && r <= 0.15) {                        // el sensor no lo vio: queda fijo
+        this.sliceQ.multiply(new THREE.Quaternion().setFromAxisAngle(g.axis, g.angle));
+        continue;
+      }
+      this.gsQ.multiply(new THREE.Quaternion().setFromAxisAngle(g.axis, g.angle * (e - r)));
+      keep.push(g);
+    }
+    this.gyroSlices = keep;
   }
 
   /** Se llama justo después de cada dibujo (para copiar el cuadro a la grabación). */
