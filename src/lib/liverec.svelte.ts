@@ -51,7 +51,8 @@ class LiveRecorder {
   private tick: ReturnType<typeof setInterval> | null = null;
   private cubeBuf = document.createElement('canvas');
   private out = document.createElement('canvas');
-  private movesSeen = 0;
+  private offMove: (() => void) | null = null;
+  private fixAt = 0;
   private stopAt = 0;
   private failed = false;
   private prevPhase = '';
@@ -100,7 +101,12 @@ class LiveRecorder {
     this.enc.configure({ codec, width: W, height: H, bitrate: 2_500_000, framerate: FPS, latencyMode: 'realtime' });
     this.t0 = performance.now();
     this.frame = 0;
-    this.movesSeen = cube.moves.length;
+    // Cada giro llega directo del cubo (la lista de cube.moves solo guarda los últimos 60).
+    this.offMove?.();
+    this.offMove = cube.on({
+      move: (m: string) => { if (this.take === take) take.moves.push([m, performance.now() - this.t0]); },
+      corrected: () => { this.fixAt = performance.now(); },
+    }) as any;
     this.stopAt = 0;
     this.recording = true;
     const v = getView();
@@ -122,11 +128,6 @@ class LiveRecorder {
     if (!take || !enc) return;
     const now = performance.now();
     const t = now - this.t0;
-    // Giros nuevos desde el último cuadro
-    while (this.movesSeen < cube.moves.length) {
-      const m = cube.moves[this.movesSeen++];
-      take.moves.push([m.move, Math.max(0, m.t - this.t0)]);
-    }
     this.draw(take);
     // Un cuadro por cada 1/30 s transcurrido (si el teléfono se atrasa, se repite el último)
     const want = Math.floor((t / 1000) * FPS);
@@ -175,6 +176,12 @@ class LiveRecorder {
     ctx.font = "700 26px 'Archivo Variable', sans-serif";
     ctx.fillStyle = '#6B7F94';
     ctx.fillText('Giro', W / 2, 1060);
+    // Aviso: el cubo mandó su estado real y la vista se corrigió (puede verse como un salto)
+    if (performance.now() - this.fixAt < 1200) {
+      ctx.font = "650 26px 'Archivo Variable', sans-serif";
+      ctx.fillStyle = '#F2A600';
+      ctx.fillText('Estado corregido con el cubo', W / 2, 250);
+    }
   }
 
   private stopEncoder() {
@@ -182,6 +189,8 @@ class LiveRecorder {
     this.tick = null;
     const v = getView();
     v.afterRender = null;
+    this.offMove?.();
+    this.offMove = null;
   }
 
   private async finish() {
