@@ -58,6 +58,8 @@ class CubeStore {
 
   private conn: Conn | null = null;
   private listeners = new Set<Listener>();
+  /** Número de serie del último estado completo que mandó el cubo (0–255, circular). */
+  private stateSerial: number | null = null;
   private userDisconnect = false;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private syncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -177,8 +179,19 @@ class CubeStore {
 
   private onEvent(e: GanCubeEvent) {
     switch (e.type) {
-      case 'MOVE': this.handleMove(e.move, e.cubeTimestamp ?? null, e.localTimestamp ?? null); break;
+      case 'MOVE': {
+        // Un giro recuperado (llega después del estado) que ya va incluido en el último estado
+        // que mandó el cubo no se vuelve a aplicar: eso duplicaba giros y volvía loca la vista.
+        const ser = (e as any).serial;
+        if (this.stateSerial != null && typeof ser === 'number') {
+          const d = (ser - this.stateSerial + 256) % 256;
+          if (d === 0 || d > 128) break;
+        }
+        this.handleMove(e.move, e.cubeTimestamp ?? null, e.localTimestamp ?? null);
+        break;
+      }
       case 'FACELETS':
+        if (typeof (e as any).serial === 'number') this.stateSerial = (e as any).serial;
         if (e.facelets !== this.facelets) {
           this.listeners.forEach((l) => l.corrected?.());
           if (this.moveCount > 0 && this.facelets !== SOLVED) this.note('Estado corregido con el cubo');
@@ -196,6 +209,7 @@ class CubeStore {
         break;
       case 'DISCONNECT':
         this.conn = null;
+        this.stateSerial = null;
         this.cleanupTimers();
         if (this.userDisconnect) { this.status = 'idle'; return; }
         this.startReconnect();
