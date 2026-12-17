@@ -1,0 +1,96 @@
+@import '@fontsource-variable/archivo/wdth.css';
+
+:root {
+  --mat: #1C2733;        /* fondo: tapete de speedcubing */
+  --mat-deep: #16202A;
+  --panel: #243241;
+  --panel-2: #2E3E50;
+  --line: #3A4D62;
+  --ink: #E8EDF2;
+  --ink-2: #9AABBD;
+  --ink-3: #6B7F94;
+
+  --c-U: #F4F6F8; --c-R: #E8403A; --c-F: #18B35A;
+  --c-D: #FFD23F; --c-L: #FF8A1E; --c-B: #2F7BFF;
+
+  --ok: #18B35A;
+  --warn: #FFD23F;
+  --bad: #E8403A;
+
+  --glow: #22303F;
+  /* Fases CFOP (paleta validada para daltonismo) */
+  --ph-cross: #338ced; --ph-f2l: #e76624; --ph-oll: #00a888; --ph-pll: #d28e05;
+  --scrim: rgba(8, 13, 18, .55);
+
+  --r-s: 10px;
+  --r-m: 16px;
+  --r-l: 26px;
+
+  --safe-b: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --safe-t: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-l: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+  --safe-r: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  font-family: 'Archivo Variable', system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--mat);
+  -webkit-tap-highlight-color: transparent;
+  font-synthesis: none;
+}
+
+/* Temas: solo cambian las superficies y la tinta; los colores del cubo son siempre los mismos. */
+:root[data-theme='grafito'] {
+  --mat: #1E1F22; --mat-deep: #17181A; --panel: #2A2C30; --panel-2: #35383D; --line: #44484F;
+  --ink: #ECECEC; --ink-2: #A3A7AE; --ink-3: #737880; --glow: #26282C;
+}
+:root[data-theme='noche'] {
+  --mat: #000000; --mat-deep: #000000; --panel: #121417; --panel-2: #1C1F23; --line: #2A2E34;
+  --ink: #F2F4F7; --ink-2: #9AA3AE; --ink-3: #66707C; --glow: #000000;
+}
+:root[data-theme='vino'] {
+  --mat: #231419; --mat-deep: #1A0E12; --panel: #311C23; --panel-2: #3E252E; --line: #553540;
+  --ink: #F3E9EC; --ink-2: #C3A7B0; --ink-3: #8E717B; --glow: #2E1A21;
+}
+:root[data-theme='claro'] {
+  --mat: #EEF1F4; --mat-deep: #E2E7EC; --panel: #FFFFFF; --panel-2: #F2F4F7; --line: #D5DCE3;
+  --ink: #15202B; --ink-2: #556372; --ink-3: #8693A0; --glow: #F7F9FB;
+  --scrim: rgba(21, 32, 43, .35);
+  --ph-cross: #257de0; --ph-f2l: #f47230; --ph-oll: #00b894; --ph-pll: #f2a600;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body, #app { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body {
+  background:
+    radial-gradient(120% 70% at 50% 38%, var(--glow) 0%, var(--mat) 55%, var(--mat-deep) 100%);
+  user-select: none;
+  -webkit-user-select: none;
+}
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--c-B); outline-offset: 3px; }
+
+/* Títulos con el ancho expandido de Archivo: la voz de la app */
+.display {
+  font-stretch: 125%;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.02;
+}
+.num { font-variant-numeric: tabular-nums; font-stretch: 112%; }
+
+.btn {
+  min-height: 52px;
+  padding: 0 22px;
+  border-radius: var(--r-m);
+  font-weight: 650;
+  font-size: 16px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  transition: transform .08s ease, background .15s ease;
+}
+.btn:active { transform: scale(.97); }
+.btn-primary { background: var(--ink); color: var(--mat-deep); }
+.btn-quiet { background: var(--panel); color: var(--ink); }
+.btn-ghost { color: var(--ink-2); min-height: 44px; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

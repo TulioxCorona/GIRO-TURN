@@ -1,0 +1,67 @@
+// Exportar e importar: en Android se guarda un archivo y se abre el menú de compartir
+// (puedes mandarlo a Drive, WhatsApp, correo o guardarlo en Archivos).
+import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
+import { isNative } from './ble';
+import { db } from './db.svelte';
+import { eff, fmt } from './stats';
+import { shownSeq } from './notation';
+
+async function deliver(name: string, text: string, mime: string) {
+  if (!isNative) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: mime }));
+    a.download = name;
+    a.click();
+    return;
+  }
+  const w = await Filesystem.writeFile({ path: name, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 });
+  await Share.share({ title: name, files: [w.uri], dialogTitle: 'Guardar o enviar' });
+}
+
+const stamp = () => new Date().toISOString().slice(0, 10);
+
+export async function exportBackup(): Promise<string> {
+  const data = await db.exportAll();
+  await deliver(`giro-respaldo-${stamp()}.json`, JSON.stringify(data), 'application/json');
+  return 'Respaldo listo';
+}
+
+export async function exportCsv(): Promise<string> {
+  const session = db.sessions.find((s) => s.id === db.current)?.name ?? 'sesion';
+  const q = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  const lines = ['No.,Tiempo,Penalizacion,Tiempo final (s),Mezcla,Fecha,Giros,Giros por segundo'];
+  db.solves.forEach((s, i) => {
+    const n = s.moves?.length ?? '';
+    const tps = s.moves?.length && s.time ? (s.moves.length / (s.time / 1000)).toFixed(2) : '';
+    const final = eff(s) === Infinity ? 'DNF' : (eff(s) / 1000).toFixed(3);
+    lines.push([i + 1, fmt(s.time), s.penalty === 'ok' ? '' : s.penalty.toUpperCase(), final, q(shownSeq(s.scramble)), new Date(s.date).toISOString(), n, tps].join(','));
+  });
+  const safe = session.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'sesion';
+  await deliver(`giro-${safe}-${stamp()}.csv`, '﻿' + lines.join('\n'), 'text/csv');
+  return 'CSV listo';
+}
+
+export async function readBackup(f: File): Promise<any> {
+  try { return JSON.parse(await f.text()); }
+  catch { throw new Error('El archivo no es un respaldo de Giro.'); }
+}
+
+/** Guarda un archivo binario (como un video) y abre el menú de compartir. */
+export async function deliverBlob(name: string, blob: Blob, dialogTitle = 'Guardar o enviar video') {
+  if (!isNative) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    return;
+  }
+  const b64: string = await new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result).split(',')[1]);
+    r.onerror = rej;
+    r.readAsDataURL(blob);
+  });
+  const w = await Filesystem.writeFile({ path: name, data: b64, directory: Directory.Cache });
+  await Share.share({ title: name, files: [w.uri], dialogTitle });
+}
