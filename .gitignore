@@ -13,3 +13,4 @@ android/app/src/main/assets/public/
 .idea/
 *.apk
 .DS_Store
+!descargas/*.apk

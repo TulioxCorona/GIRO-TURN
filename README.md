@@ -2,6 +2,14 @@
 
 App de Android para cronometrar el cubo de Rubik, hecha para el cubo inteligente GAN 12 ui. Funciona sin cuenta y sin internet.
 
+## Descargar
+
+**[Descargar Giro 0.19 (APK)](https://github.com/TulioxCorona/giro-turn/raw/main/descargas/Giro.apk)**
+
+1. Abre el enlace desde tu teléfono Android (Android 8 o superior).
+2. Abre el archivo descargado. Si Android lo pide, permite que tu navegador instale apps desconocidas.
+3. Toca Instalar. Las versiones nuevas se instalan encima sin borrar tus tiempos.
+
 - Conexión por Bluetooth con cubos GAN, cubo en 3D con giroscopio y mezcla guiada con flechas.
 - Cronómetro con inspección, también sin cubo inteligente (fases con toques, dibujo de la mezcla, tiempos escritos a mano).
 - Estadísticas: promedios, análisis por fases (cruz, F2L, OLL, PLL), progreso, meta diaria y racha.
