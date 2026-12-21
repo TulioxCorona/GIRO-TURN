@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Cube3D, frameFor } from './cube3d';
 import { settings } from './settings.svelte';
-import type { Face } from './cube-state';
+import { SOLVED, type Face } from './cube-state';
 import { cube } from './cube.svelte';
 import { gyroRef } from './gyro';
 
@@ -15,8 +15,8 @@ export function getView(): Cube3D {
   view.setState(cube.facelets);
   applyFrame();
   cube.on({
-    move: (m, next) => view!.pushMove(m, next),
-    facelets: (s) => view!.setState(s),
+    move: (m, next) => { view!.pushMove(m, next); if (next === SOLVED) straightenSoon(); },
+    facelets: (s) => { view!.setState(s); if (s === SOLVED) straightenSoon(); },
     gyro: (q) => {
       if (!cube.gyroOn) return;
       // Ejes de GAN (+X rojo, +Y azul, +Z blanco) a ejes de la escena.
@@ -60,17 +60,26 @@ function stabilize(raw: THREE.Quaternion): THREE.Quaternion {
   return shown.clone();
 }
 
+// Al quedar resuelto, la vista vuelve a tus colores elegidos (quita giros de capas del medio acumulados).
+let straightenT: ReturnType<typeof setTimeout> | null = null;
+function straightenSoon() {
+  if (straightenT) clearTimeout(straightenT);
+  straightenT = setTimeout(() => { straightenT = null; if (cube.facelets === SOLVED) view?.resetSlice(); }, 350);
+}
+
 export function alignGyro() {
   hist = []; moving = true; shown.identity();
   gyroRef.basis = gyroRef.last.clone().conjugate();
   const v = getView();
   v.resetAdjust();
+  v.resetSlice();
   v.setOrientation(new THREE.Quaternion());
 }
 
 /** Aplica el color de arriba y de al frente elegidos en Ajustes. */
 export function applyFrame() {
   view?.setFrame(frameFor(settings.v.top as Face, settings.v.front as Face));
+  view?.resetSlice();
 }
 
 /** Orientación actual (color elegido + ajuste del dedo) para repeticiones y videos. */

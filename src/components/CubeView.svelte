@@ -46,7 +46,7 @@
   function up() { dragging = false; }
   function dbl() {
     if (cube.gyroOn && cube.status === 'connected') alignGyro();
-    else getView().resetAdjust();
+    else { getView().resetAdjust(); getView().resetSlice(); }
   }
 </script>
 
