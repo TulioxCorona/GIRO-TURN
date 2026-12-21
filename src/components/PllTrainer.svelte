@@ -12,6 +12,7 @@
   import { fmt } from '../lib/stats';
   import { settings } from '../lib/settings.svelte';
   import { sTap } from '../lib/sound';
+  import ViewTurns from './ViewTurns.svelte';
 
   let { onclose }: { onclose: () => void } = $props();
 
@@ -23,7 +24,7 @@
   let now = $state(performance.now());
   onMount(() => {
     let raf = 0;
-    const loop = () => { now = performance.now(); raf = requestAnimationFrame(loop); };
+    const loop = () => { now = performance.now(); if (exFrames > 0) { exFrames--; drawEx(); } raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop);
     if (!pll.running) pll.start();
     return () => { cancelAnimationFrame(raf); pll.stop(); getView().setHint(null); };
@@ -43,6 +44,13 @@
     ro.observe(exHost);
     return () => { ro.disconnect(); ex?.dispose(); ex = null; };
   });
+  let exFrames = 0;
+  function turnEx(dir: 'h' | 'v', deg: number) { ex?.turnView(dir, deg); exFrames = 24; }
+  // Arrastrar el cubo de ejemplo con el dedo
+  let dragging = false, px = 0, py = 0;
+  function exDown(e: PointerEvent) { dragging = true; px = e.clientX; py = e.clientY; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); }
+  function exMove(e: PointerEvent) { if (!dragging || !ex) return; ex.dragBy(e.clientX - px, e.clientY - py); px = e.clientX; py = e.clientY; drawEx(); }
+  function exReset() { if (!ex) return; ex.setFixedView(currentView()); drawEx(); }
   function drawEx() { ex?.renderPose(pll.cubeCase(), [], undefined, undefined); }
   $effect(() => { pll.caseId; pll.store.fav; settings.v.top; settings.v.front; drawEx(); });
 
@@ -104,11 +112,12 @@
 
   <div class="cubes">
     <div class="livecube">
-      {#if live}<CubeView />{:else}<div class="nocube">Conecta tu cubo para que la app te guíe y se detenga sola. Sin cubo, toca la pantalla para medir.</div>{/if}
+      {#if live}<CubeView /><div class="exturn"><ViewTurns compact onturn={(d, g) => getView().turnView(d, g)} /></div>{:else}<div class="nocube">Conecta tu cubo para que la app te guíe y se detenga sola. Sin cubo, toca la pantalla para medir.</div>{/if}
       <span class="lbl">Tu cubo</span>
     </div>
     <div class="example">
-      <div class="exhost" bind:this={exHost}></div>
+      <div class="exhost" bind:this={exHost} onpointerdown={exDown} onpointermove={exMove} onpointerup={() => (dragging = false)} onpointercancel={() => (dragging = false)} ondblclick={exReset} role="img" aria-label="Cubo de ejemplo; arrástralo para girarlo, doble toque para volver"></div>
+      <div class="exturn"><ViewTurns compact onturn={turnEx} /></div>
       <span class="lbl">Así debe quedar</span>
       <div class="dia"><LibDiagram d={{ kind: 'pll', alg }} size={54} /></div>
     </div>
@@ -242,9 +251,10 @@
   .cubes { display: grid; grid-template-columns: 1.35fr 1fr; gap: 10px; min-height: 210px; }
   .livecube, .example { position: relative; background: var(--panel); border-radius: var(--r-m); overflow: hidden; min-height: 210px; }
   .livecube :global(canvas), .exhost :global(canvas) { width: 100%; height: 100%; display: block; }
-  .exhost { position: absolute; inset: 0 0 26px 0; }
+  .exhost { position: absolute; inset: 0 0 26px 0; touch-action: none; }
+  .exturn { position: absolute; left: 4px; right: 4px; bottom: 5px; z-index: 1; display: flex; justify-content: center; }
   .lbl { position: absolute; left: 10px; top: 8px; font-size: 12px; font-weight: 650; color: var(--ink-2); pointer-events: none; }
-  .dia { position: absolute; right: 6px; bottom: 6px; opacity: .95; }
+  .dia { position: absolute; right: 6px; top: 26px; opacity: .95; pointer-events: none; }
   .nocube { padding: 34px 14px 14px; color: var(--ink-2); font-size: 13px; line-height: 1.4; }
 
   .panel { position: relative; background: var(--panel); border-radius: var(--r-m); padding: 14px; min-height: 150px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }

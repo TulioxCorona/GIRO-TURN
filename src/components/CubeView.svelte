@@ -1,11 +1,12 @@
 <script lang="ts">
+  import ViewTurns from './ViewTurns.svelte';
   import { getView, alignGyro } from '../lib/view';
   import { cube } from '../lib/cube.svelte';
   import { sToggle } from '../lib/sound';
 
   /** Solo la vista activa tiene el lienzo; las demás lo sueltan. */
   /** `controls`: muestra el interruptor rápido de giroscopio / girar con el dedo. */
-  let { active = true, controls = false }: { active?: boolean; controls?: boolean } = $props();
+  let { active = true, controls = false, turns = controls }: { active?: boolean; controls?: boolean; turns?: boolean } = $props();
   let free = $derived(!(cube.gyroOn && cube.status === 'connected'));
   function flip() { cube.setGyro(!cube.gyroOn); sToggle(cube.gyroOn); }
   let host: HTMLDivElement;
@@ -74,6 +75,9 @@
     </button>
   </div>
 {/if}
+{#if turns}
+  <div class="turns"><ViewTurns onturn={(d, g) => getView().turnView(d, g)} /></div>
+{/if}
 {#if controls}
   <p class="tip">{free ? 'Arrastra para girar. Doble toque para volver a la vista inicial.' : 'Arrastra para un ajuste fino. Doble toque para alinear.'}</p>
 {/if}
@@ -89,6 +93,7 @@
   }
   .mode.on { background: var(--ink); color: var(--mat-deep); }
   .mode svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .turns { position: absolute; left: 12px; top: 4px; z-index: 1; }
   .tip { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font-size: 12px; color: var(--ink-3); pointer-events: none; }
   .host { width: 100%; height: 100%; touch-action: none; }
   .host :global(canvas.cube3d) { width: 100%; height: 100%; display: block; }

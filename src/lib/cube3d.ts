@@ -367,6 +367,37 @@ export class Cube3D {
     this.current.copy(this.target);
   }
 
+  /** Giro rápido de la vista: horizontal (alrededor del eje vertical de la pantalla) o vertical. */
+  private viewAnim: { from: THREE.Quaternion; to: THREE.Quaternion; t0: number } | null = null;
+  turnView(dir: 'h' | 'v', deg: number) {
+    const base = this.viewAnim ? this.viewAnim.to : this.adjust;
+    const rad = THREE.MathUtils.degToRad(deg);
+    let to: THREE.Quaternion;
+    if (dir === 'h') {
+      // Alrededor del eje vertical del propio cubo (como un giro y): la cara de arriba se queda arriba
+      to = base.clone().multiply(HOME).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rad)).multiply(HOME.clone().invert());
+    } else {
+      // Alrededor del eje horizontal de la pantalla: lo de enfrente sube o baja
+      to = base.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), rad));
+    }
+    this.viewAnim = { from: this.adjust.clone(), to, t0: -1 };
+    this.dirty = true;
+  }
+  /** Avanza el giro de vista; true mientras sigue animando. */
+  stepView(now = performance.now()): boolean {
+    const a = this.viewAnim; if (!a) return false;
+    if (a.t0 < 0) a.t0 = now;
+    const t = Math.min(1, (now - a.t0) / 280);
+    const e = t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    this.adjust.slerpQuaternions(a.from, a.to, e);
+    this.recompute(); this.current.copy(this.target);
+    if (this.hint) this.updateHint();
+    if (t >= 1) this.viewAnim = null;
+    this.dirty = true;
+    return true;
+  }
+  get viewAnimating() { return !!this.viewAnim; }
+
   dragBy(dx: number, dy: number) {
     const qx = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), dx * 0.01);
     const qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), dy * 0.01);
@@ -483,6 +514,7 @@ export class Cube3D {
     this.lastFrame = now;
     if (this.gyroSlices.length) { this.stepGyroSlices(now); this.dirty = true; }
 
+    this.stepView(now);
     if (this.manual) return;
     for (const a of [...this.anims]) {
       // El reloj de cada giro empieza en el cuadro en que se dibuja por primera vez,

@@ -111,7 +111,7 @@
 
   <section class="pane cubo" class:hidden={tab !== 'cubo'}>
   <main class="stage" class:dim={cube.status === 'reconnecting'}>
-    <CubeView bind:this={view} active={tab === 'cubo'} />
+    <CubeView bind:this={view} active={tab === 'cubo'} turns />
   </main>
 
   <footer>
