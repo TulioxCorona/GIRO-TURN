@@ -40,3 +40,9 @@ export function shown(move: string): string {
 export function shownSeq(seq: string): string {
   return seq.split(' ').map(shown).join(' ');
 }
+
+/** Al revés: cara como la ves tú ("U" = tu color de arriba) → cara interna del cubo. */
+export function toCubeFace(face: string): Face {
+  const t = table();
+  return (Object.keys(t).find((k) => t[k] === face) ?? face) as Face;
+}

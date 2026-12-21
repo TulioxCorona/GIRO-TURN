@@ -1,0 +1,295 @@
+// Entrenador de PLL con el cubo GAN.
+// Uno por uno: te guía para armar el caso en tu cubo, haces el algoritmo y se mide.
+// Seguidos: desde resuelto, haces el algoritmo varias veces hasta volver a resuelto, y pasas al siguiente.
+import { SOLVED, applyMove, applyMoves, parseMove, invertMove } from '../cube-state';
+import { applyAlg } from '../cfop/engine';
+import { cube } from '../cube.svelte';
+import { movesBetween } from '../scramble';
+import { toCubeFace } from '../notation';
+import { settings } from '../settings.svelte';
+import { PLL_OPTIONS } from './options';
+import { canon, caseFor, aufTo, orderOf } from './core';
+import { sTap, sSolved, sRecord } from '../sound';
+import { fmt } from '../stats';
+import { toast } from '../toast.svelte';
+
+export const PLL_IDS = Object.keys(PLL_OPTIONS);
+export type Mode = 'single' | 'chain';
+export type Phase = 'idle' | 'setup' | 'ready' | 'solving' | 'done';
+
+interface Store { fav: Record<string, number>; times: Record<string, number[]>; chain: Record<string, number[]> }
+const KEY = 'giro.pll';
+function load(): Store {
+  try { return { fav: {}, times: {}, chain: {}, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; }
+  catch { return { fav: {}, times: {}, chain: {} }; }
+}
+
+/** Estado escrito con tus colores (U = tu color de arriba) → estado interno del cubo. */
+function toCubeFrame(userState: string): string {
+  return canon(userState.split('').map((c) => toCubeFace(c)).join(''));
+}
+
+/** Junta giros seguidos de la misma cara (R R → R2, R R' → nada). */
+function simplify(moves: string[]): string[] {
+  const out: string[] = [];
+  for (const m of moves) {
+    const p = parseMove(m); if (!p) continue;
+    const last = out.length ? parseMove(out[out.length - 1]) : null;
+    if (last && last.face === p.face) {
+      const q = (((last.quarters + p.quarters) % 4) + 4) % 4;
+      out.pop();
+      if (q === 1) out.push(p.face); else if (q === 2) out.push(p.face + '2'); else if (q === 3) out.push(p.face + "'");
+    } else out.push(m);
+  }
+  return out;
+}
+
+class PllTrainer {
+  mode = $state<Mode>('single');
+  phase = $state<Phase>('idle');
+  /** Casos elegidos para practicar. */
+  picked = $state<string[]>([...PLL_IDS]);
+  shuffle = $state(true);
+  store = $state<Store>(load());
+
+  caseId = $state('T');
+  /** Guía para armar el caso. */
+  setup = $state<string[]>([]);
+  setupAt = $state(0);       // giros ya hechos de la guía
+  half = $state(false);      // mitad de un giro doble
+  private halfDir = 0;
+  fixes = $state<string[]>([]);
+  computing = $state(false);
+  /** Seguidos: cuántas repeticiones van y cuántas tocan. */
+  reps = $state(0);
+  repsNeeded = $state(0);
+  repTimes = $state<number[]>([]);
+  /** Tiempo. */
+  t0 = $state(0);
+  lastTime = $state<number | null>(null);
+  auf = $state('');          // giro de U que falta al terminar
+  running = $state(false);
+
+  private queue: string[] = [];
+  private target = SOLVED;
+  private chainStates: string[] = [];
+  private off: (() => void) | null = null;
+  private nextTimer: ReturnType<typeof setTimeout> | null = null;
+  private tRep = 0;
+
+  // ---------- Algoritmo elegido ----------
+  algIndex(id: string) { return this.store.fav[id] ?? 0; }
+  algOf(id: string) { return PLL_OPTIONS[id][this.algIndex(id)] ?? PLL_OPTIONS[id][0]; }
+  get alg() { return this.algOf(this.caseId); }
+  setFav(id: string, i: number) {
+    this.store.fav = { ...this.store.fav, [id]: i };
+    this.save();
+    if (id === this.caseId && this.running) void this.prepare();
+  }
+  /** Estado del caso con tus colores (para el dibujo 3D) e interno del cubo. */
+  userCase(id = this.caseId) { return caseFor(this.algOf(id)); }
+  cubeCase(id = this.caseId) { return toCubeFrame(this.userCase(id)); }
+  orderOf(id = this.caseId) { return orderOf(this.algOf(id)); }
+
+  private save() { try { localStorage.setItem(KEY, JSON.stringify($state.snapshot(this.store))); } catch { /* sin espacio */ } }
+  timesOf(id: string, mode: Mode = this.mode) { return (mode === 'single' ? this.store.times[id] : this.store.chain[id]) ?? []; }
+  bestOf(id: string, mode: Mode = this.mode) { const t = this.timesOf(id, mode); return t.length ? Math.min(...t) : null; }
+  avgOf(id: string, mode: Mode = this.mode) { const t = this.timesOf(id, mode).slice(-12); return t.length ? t.reduce((a, b) => a + b, 0) / t.length : null; }
+
+  // ---------- Sesión ----------
+  start(id?: string) {
+    this.stop();
+    if (!this.picked.length) this.picked = [...PLL_IDS];
+    this.queue = [];
+    if (id) this.caseId = id; else this.caseId = this.nextId();
+    this.running = true;
+    this.off = cube.on({
+      move: (m: string) => this.onMove(m),
+      facelets: () => this.check(),
+    }) as any;
+    void this.prepare();
+  }
+
+  stop() {
+    this.off?.(); this.off = null;
+    if (this.nextTimer) clearTimeout(this.nextTimer);
+    this.running = false;
+    this.phase = 'idle';
+  }
+
+  skip() { if (this.running) { this.caseId = this.nextId(); void this.prepare(); } }
+
+  private nextId(): string {
+    if (!this.queue.length) {
+      this.queue = [...this.picked];
+      if (this.shuffle) for (let i = this.queue.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [this.queue[i], this.queue[j]] = [this.queue[j], this.queue[i]]; }
+      // que no repita el mismo justo al rehacer la fila
+      if (this.queue.length > 1 && this.queue[0] === this.caseId) this.queue.push(this.queue.shift()!);
+    }
+    return this.queue.shift()!;
+  }
+
+  /** Arma la guía para dejar el cubo listo (el caso, o resuelto en modo seguidos). */
+  async prepare() {
+    this.lastTime = null; this.auf = '';
+    this.reps = 0; this.repTimes = [];
+    this.fixes = []; this.half = false; this.setupAt = 0;
+    if (this.mode === 'single') this.target = this.cubeCase();
+    else {
+      this.target = SOLVED;
+      const alg = this.algOf(this.caseId);
+      this.repsNeeded = orderOf(alg);
+      this.chainStates = [];
+      let s = SOLVED;
+      for (let k = 1; k <= this.repsNeeded; k++) { s = canon(applyAlg(s, alg)); this.chainStates.push(toCubeFrame(s)); }
+    }
+    const live = cube.status === 'connected' || cube.status === 'demo';
+    if (!live) { this.setup = []; this.phase = 'ready'; return; }
+    if (this.matchesTarget()) { this.setup = []; this.phase = 'ready'; return; }
+    this.phase = 'setup';
+    this.computing = true;
+    const want = this.target, from = cube.facelets;
+    try {
+      let path: string[] | null = null;
+      // Desde resuelto, si el algoritmo es solo de caras, armar el caso con su inverso (más corto y natural)
+      if (this.mode === 'single' && aufTo(from) !== null) {
+        const toks = this.algOf(this.caseId).split(/\s+/);
+        if (toks.every((t) => /^[URFDLB](2|')?$/.test(t))) {
+          const inv = toks.slice().reverse().map(invertMove).map((t) => toCubeFace(t[0]) + t.slice(1));
+          const pre = aufTo(from)!;
+          const cand = simplify([...(pre ? [pre] : []), ...inv]);
+          if (applyMoves(from, cand.join(' ')) === want) path = cand;
+        }
+      }
+      if (!path) path = await movesBetween(from, want);
+      // En modo seguidos basta con quedar resuelto salvo un giro de U
+      if (this.mode === 'chain' && path.length) {
+        const last = parseMove(path[path.length - 1]);
+        if (last?.face === 'U') path = path.slice(0, -1);
+      }
+      if (this.target !== want) return;  // cambió mientras calculaba
+      this.setup = simplify(path);
+    } catch {
+      toast.say('No pude leer el estado del cubo; resuélvelo y vuelve a intentar');
+      this.setup = [];
+    } finally { this.computing = false; }
+    this.check();
+  }
+
+  private matchesTarget() {
+    const c = cube.facelets;
+    if (this.mode === 'chain') return aufTo(c) !== null;
+    return c === this.target;
+  }
+
+  /** Giro que toca hacer ahora (para la flecha del cubo 3D). */
+  get hint(): string | null {
+    if (this.phase !== 'setup') return null;
+    if (this.fixes.length) return this.fixes[0];
+    const m = this.setup[this.setupAt];
+    if (!m) return null;
+    return this.half ? m[0] + (m.endsWith("'") ? "'" : '') : m;
+  }
+
+  // ---------- Giros del cubo ----------
+  private onMove(m: string) {
+    if (this.phase === 'setup') this.guide(m);
+    else if (this.phase === 'ready') {
+      this.phase = 'solving';
+      this.t0 = performance.now(); this.tRep = this.t0;
+      this.afterSolveMove();
+    } else if (this.phase === 'solving') this.afterSolveMove();
+    else if (this.phase === 'done' && this.mode === 'single') {
+      // Si empieza a girar antes de que salga el siguiente, se prepara ya
+      if (this.nextTimer) { clearTimeout(this.nextTimer); this.nextTimer = null; this.caseId = this.nextId(); void this.prepare(); }
+    }
+  }
+
+  private guide(m: string) {
+    const p = parseMove(m)!;
+    if (this.fixes.length) {
+      const f = parseMove(this.fixes[0])!;
+      if (f.face === p.face) {
+        const q = (((f.quarters - p.quarters) % 4) + 4) % 4;
+        const rest = q === 0 ? [] : [q === 1 ? p.face : q === 2 ? p.face + '2' : p.face + "'"];
+        this.fixes = [...rest, ...this.fixes.slice(1)];
+      } else this.fixes = [invertMove(m), ...this.fixes];
+    } else {
+      const want = this.setup[this.setupAt];
+      const w = want ? parseMove(want)! : null;
+      if (w && w.face === p.face && Math.abs(w.quarters) === 2) {
+        // Un giro doble se puede hacer como dos cuartos en el mismo sentido
+        if (!this.half) this.half = true;
+        else if (p.quarters === this.halfDir) { this.half = false; this.setupAt++; sTap(); }
+        else this.half = false;   // regresó: vuelve a empezar ese giro
+        this.halfDir = p.quarters;
+      } else if (w && w.face === p.face && w.quarters === p.quarters && !this.half) { this.setupAt++; sTap(); }
+      else this.fixes = [invertMove(m)];
+    }
+    if (this.fixes.length > 3) { void this.prepare(); return; }
+    this.check();
+  }
+
+  /** ¿Ya quedó el cubo como debe? (por si los giros se contaron distinto) */
+  private check() {
+    if (this.phase === 'setup' && this.matchesTarget()) {
+      this.phase = 'ready'; this.fixes = []; this.half = false;
+      sTap();
+    }
+  }
+
+  private afterSolveMove() {
+    const c = cube.facelets;
+    if (this.mode === 'chain') {
+      // ¿Llegó a la siguiente repetición? (se acepta que falte un giro de U)
+      const k = this.reps;
+      const want = this.chainStates[k];
+      if (want && this.sameMaybeAuf(c, want)) {
+        const now = performance.now();
+        this.repTimes = [...this.repTimes, now - this.tRep];
+        this.tRep = now;
+        this.reps = k + 1;
+        if (this.reps >= this.repsNeeded) return this.finish(aufTo(c) ?? '');
+        sTap();
+      }
+      return;
+    }
+    const u = aufTo(c);
+    if (u !== null) this.finish(u);
+  }
+
+  private sameMaybeAuf(a: string, b: string) {
+    for (const u of ['', 'U', 'U2', "U'"]) if ((u ? applyMove(a, parseMove(u)!) : a) === b) return true;
+    return false;
+  }
+
+  /** Sin cubo: tocar para empezar y para terminar. */
+  tap() {
+    if (this.phase === 'ready') { this.phase = 'solving'; this.t0 = performance.now(); }
+    else if (this.phase === 'solving') this.finish('');
+    else if (this.phase === 'done') { this.caseId = this.nextId(); void this.prepare(); }
+  }
+
+  private finish(auf: string) {
+    const t = performance.now() - this.t0;
+    this.lastTime = t; this.auf = auf;
+    this.phase = 'done';
+    const id = this.caseId;
+    const list = this.mode === 'single' ? 'times' : 'chain';
+    const prevBest = this.bestOf(id);
+    const arr = [...(this.store[list][id] ?? []), Math.round(t)].slice(-50);
+    this.store[list] = { ...this.store[list], [id]: arr };
+    this.save();
+    if (prevBest != null && t < prevBest) { sRecord(); toast.say(`Récord de ${id}: ${fmt(t)}`); } else sSolved();
+    if (this.mode === 'single' && settings.v.pllAuto) {
+      this.nextTimer = setTimeout(() => { this.nextTimer = null; if (this.running && this.phase === 'done') { this.caseId = this.nextId(); void this.prepare(); } }, 1600);
+    }
+  }
+
+  /** Siguiente caso (botón). */
+  next() { if (this.nextTimer) clearTimeout(this.nextTimer); this.caseId = this.nextId(); void this.prepare(); }
+  /** Otra vez el mismo caso. */
+  again() { if (this.nextTimer) clearTimeout(this.nextTimer); void this.prepare(); }
+}
+
+export const pll = new PllTrainer();

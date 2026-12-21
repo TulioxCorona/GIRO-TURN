@@ -1,0 +1,284 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import CubeView from './CubeView.svelte';
+  import LibDiagram from './LibDiagram.svelte';
+  import Sheet from './Sheet.svelte';
+  import { pll, PLL_IDS } from '../lib/pll/trainer.svelte';
+  import { PLL_OPTIONS } from '../lib/pll/options';
+  import { cube } from '../lib/cube.svelte';
+  import { getView, currentView } from '../lib/view';
+  import { Cube3D } from '../lib/cube3d';
+  import { shown } from '../lib/notation';
+  import { fmt } from '../lib/stats';
+  import { loadStore } from '../lib/library';
+  import { settings } from '../lib/settings.svelte';
+  import { sTap } from '../lib/sound';
+
+  let { onclose }: { onclose: () => void } = $props();
+
+  let live = $derived(cube.status === 'connected' || cube.status === 'demo');
+  let pickOpen = $state(false);
+  let showAlts = $state(false);
+
+  // Reloj en pantalla
+  let now = $state(performance.now());
+  onMount(() => {
+    let raf = 0;
+    const loop = () => { now = performance.now(); raf = requestAnimationFrame(loop); };
+    raf = requestAnimationFrame(loop);
+    if (!pll.running) pll.start();
+    return () => { cancelAnimationFrame(raf); pll.stop(); getView().setHint(null); };
+  });
+
+  // Flecha en el cubo en vivo mientras se arma el caso
+  $effect(() => { getView().setHint(pll.hint); });
+
+  // ----- Cubo de ejemplo: cómo debe quedar el caso, con tus colores -----
+  let exHost: HTMLDivElement;
+  let ex: Cube3D | null = null;
+  onMount(() => {
+    ex = new Cube3D({ manual: true, preserve: true });
+    ex.setFixedView(currentView());
+    exHost.appendChild(ex.canvas);
+    const ro = new ResizeObserver(() => requestAnimationFrame(() => { ex?.resize(); drawEx(); }));
+    ro.observe(exHost);
+    return () => { ro.disconnect(); ex?.dispose(); ex = null; };
+  });
+  function drawEx() { ex?.renderPose(pll.cubeCase(), [], undefined, undefined); }
+  $effect(() => { pll.caseId; pll.store.fav; settings.v.top; settings.v.front; drawEx(); });
+
+  let elapsed = $derived(pll.phase === 'solving' ? now - pll.t0 : pll.lastTime ?? 0);
+  let alg = $derived(pll.algOf(pll.caseId));
+  let opts = $derived(PLL_OPTIONS[pll.caseId]);
+  let favIdx = $derived(pll.algIndex(pll.caseId));
+  let best = $derived(pll.bestOf(pll.caseId));
+  let avg = $derived(pll.avgOf(pll.caseId));
+
+  const setMode = (m: 'single' | 'chain') => { if (pll.mode !== m) { pll.mode = m; sTap(); void pll.prepare(); } };
+
+  // ----- Elegir casos -----
+  function quick(kind: 'all' | 'learning' | 'none') {
+    if (kind === 'all') pll.picked = [...PLL_IDS];
+    else if (kind === 'none') pll.picked = [];
+    else {
+      const st = loadStore();
+      const l = PLL_IDS.filter((id) => st[`333-pll-${id}`]?.s === 'learning');
+      pll.picked = l.length ? l : [...PLL_IDS];
+    }
+    sTap();
+  }
+  function toggle(id: string) {
+    pll.picked = pll.picked.includes(id) ? pll.picked.filter((x) => x !== id) : [...pll.picked, id];
+  }
+  function closePicker() {
+    pickOpen = false;
+    if (!pll.picked.length) pll.picked = [...PLL_IDS];
+    if (!pll.picked.includes(pll.caseId)) pll.next();
+  }
+</script>
+
+<div class="trainer">
+  <header>
+    <button class="x" onclick={onclose} aria-label="Cerrar entrenador">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
+    </button>
+    <h2>Entrenador de PLL</h2>
+    <div class="seg" role="group" aria-label="Modo">
+      <button class:on={pll.mode === 'single'} onclick={() => setMode('single')}>Uno por uno</button>
+      <button class:on={pll.mode === 'chain'} onclick={() => setMode('chain')}>Seguidos</button>
+    </div>
+  </header>
+
+  <div class="caseRow">
+    <div class="cname">
+      <b class="display">{pll.caseId}-perm</b>
+      <small class="num">{best != null ? `Mejor ${fmt(best)}` : 'Sin tiempos'}{avg != null ? `   Promedio ${fmt(avg)}` : ''}</small>
+    </div>
+    <button class="pick" onclick={() => (pickOpen = true)}>
+      {pll.picked.length === PLL_IDS.length ? 'Los 21' : `${pll.picked.length} casos`}
+      <svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5" /></svg>
+    </button>
+  </div>
+
+  <div class="cubes">
+    <div class="livecube">
+      {#if live}<CubeView />{:else}<div class="nocube">Conecta tu cubo para que la app te guíe y se detenga sola. Sin cubo, toca la pantalla para medir.</div>{/if}
+      <span class="lbl">Tu cubo</span>
+    </div>
+    <div class="example">
+      <div class="exhost" bind:this={exHost}></div>
+      <span class="lbl">Así debe quedar</span>
+      <div class="dia"><LibDiagram d={{ kind: 'pll', alg }} size={54} /></div>
+    </div>
+  </div>
+
+  <section class="panel" class:tap={!live}>
+    {#if pll.phase === 'setup'}
+      <p class="step">{pll.mode === 'chain' ? 'Primero, deja tu cubo resuelto' : 'Arma el caso en tu cubo'}</p>
+      {#if pll.computing}
+        <p class="sub">Calculando los giros…</p>
+      {:else if pll.fixes.length}
+        <div class="chips"><span class="chip fix">Deshaz</span>{#each pll.fixes as f}<span class="chip cur">{shown(f)}</span>{/each}</div>
+      {:else}
+        <div class="chips">
+          {#each pll.setup as m, i}
+            <span class="chip" class:done={i < pll.setupAt} class:cur={i === pll.setupAt} class:halfc={i === pll.setupAt && pll.half}>{shown(m)}</span>
+          {/each}
+        </div>
+      {/if}
+    {:else if pll.phase === 'ready' || pll.phase === 'solving'}
+      {#if pll.mode === 'chain'}
+        <p class="step">Haz el algoritmo {pll.repsNeeded} veces seguidas, sin giros de más</p>
+        <div class="dots">{#each Array(pll.repsNeeded) as _, i}<i class:on={i < pll.reps}></i>{/each}</div>
+      {:else}
+        <p class="step">{pll.phase === 'ready' ? (live ? 'Listo. El tiempo empieza con tu primer giro' : 'Toca para empezar') : (live ? 'Se detiene solo al resolverlo' : 'Toca al terminar')}</p>
+      {/if}
+      <div class="time display num" class:run={pll.phase === 'solving'}>{fmt(elapsed)}</div>
+      <p class="alg">{alg}</p>
+    {:else if pll.phase === 'done'}
+      <div class="time display num done">{fmt(pll.lastTime ?? 0)}</div>
+      {#if pll.mode === 'chain' && pll.repTimes.length}
+        <p class="sub num">{pll.repTimes.map((t) => fmt(t)).join('   ')}</p>
+      {/if}
+      {#if pll.auf}<p class="sub">Para dejarlo resuelto falta {shown(pll.auf)}</p>{/if}
+      <div class="acts">
+        <button onclick={() => pll.again()}>Otra vez</button>
+        <button class="main" onclick={() => pll.next()}>Siguiente</button>
+      </div>
+    {/if}
+    {#if !live && (pll.phase === 'ready' || pll.phase === 'solving' || pll.phase === 'done')}
+      <button class="tapzone" onclick={() => pll.tap()} aria-label={pll.phase === 'solving' ? 'Detener' : 'Empezar'}></button>
+    {/if}
+  </section>
+
+  <div class="algs">
+    <button class="altbtn" onclick={() => (showAlts = !showAlts)} aria-expanded={showAlts}>
+      Algoritmos para {pll.caseId}-perm ({opts.length})
+      <svg viewBox="0 0 24 24" class:up={showAlts}><path d="M7 10l5 5 5-5" /></svg>
+    </button>
+    {#if showAlts}
+      <ul>
+        {#each opts as a, i}
+          <li>
+            <button class:on={favIdx === i} onclick={() => pll.setFav(pll.caseId, i)} aria-pressed={favIdx === i}>
+              <span class="radio"></span>
+              <code>{a}</code>
+              {#if favIdx === i}<small>El que uso</small>{/if}
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    <button class="skip" onclick={() => pll.skip()}>Saltar este caso</button>
+  </div>
+</div>
+
+<Sheet open={pickOpen} onclose={closePicker} title="Qué casos practicar">
+  <div class="quick">
+    <button onclick={() => quick('all')}>Todos</button>
+    <button onclick={() => quick('learning')}>Los que aprendo</button>
+    <button onclick={() => quick('none')}>Ninguno</button>
+  </div>
+  <div class="grid">
+    {#each PLL_IDS as id}
+      {@const b = pll.bestOf(id, 'single')}
+      <button class:on={pll.picked.includes(id)} onclick={() => toggle(id)} aria-pressed={pll.picked.includes(id)}>
+        <LibDiagram d={{ kind: 'pll', alg: pll.algOf(id) }} size={40} />
+        <b>{id}</b>
+        <small class="num">{b != null ? fmt(b) : '—'}</small>
+      </button>
+    {/each}
+  </div>
+  <label class="row">
+    <span>Orden al azar</span>
+    <input type="checkbox" checked={pll.shuffle} onchange={(e) => (pll.shuffle = e.currentTarget.checked)} />
+  </label>
+  <label class="row">
+    <span>Pasar solo al siguiente caso</span>
+    <input type="checkbox" checked={settings.v.pllAuto} onchange={(e) => { settings.v.pllAuto = e.currentTarget.checked; settings.save(); }} />
+  </label>
+  <button class="okbtn" onclick={closePicker}>Listo</button>
+</Sheet>
+
+<style>
+  .trainer {
+    position: fixed; inset: 0; z-index: 40; background: var(--mat);
+    display: flex; flex-direction: column; gap: 10px;
+    padding: calc(var(--safe-t) + 6px) 14px calc(var(--safe-b) + 10px);
+    overflow-y: auto;
+  }
+  header { display: grid; grid-template-columns: 44px 1fr; align-items: center; gap: 4px 6px; }
+  .x { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; }
+  .x svg, .pick svg, .altbtn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  h2 { font-size: 19px; }
+  .seg { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; background: var(--panel); border-radius: 999px; padding: 3px; }
+  .seg button { min-height: 38px; border-radius: 999px; font-weight: 650; font-size: 14px; color: var(--ink-2); }
+  .seg button.on { background: var(--ink); color: var(--mat-deep); }
+
+  .caseRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .cname { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .cname b { font-size: 28px; line-height: 1; }
+  .cname small { color: var(--ink-2); font-size: 13px; white-space: pre; }
+  .pick { display: flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 10px 0 14px; border-radius: 999px; background: var(--panel); font-weight: 650; font-size: 14px; }
+  .pick svg { width: 18px; height: 18px; }
+
+  .cubes { display: grid; grid-template-columns: 1.35fr 1fr; gap: 10px; min-height: 210px; }
+  .livecube, .example { position: relative; background: var(--panel); border-radius: var(--r-m); overflow: hidden; min-height: 210px; }
+  .livecube :global(canvas), .exhost :global(canvas) { width: 100%; height: 100%; display: block; }
+  .exhost { position: absolute; inset: 0 0 26px 0; }
+  .lbl { position: absolute; left: 10px; top: 8px; font-size: 12px; font-weight: 650; color: var(--ink-2); pointer-events: none; }
+  .dia { position: absolute; right: 6px; bottom: 6px; opacity: .95; }
+  .nocube { padding: 34px 14px 14px; color: var(--ink-2); font-size: 13px; line-height: 1.4; }
+
+  .panel { position: relative; background: var(--panel); border-radius: var(--r-m); padding: 14px; min-height: 150px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+  .step { font-weight: 650; font-size: 15px; }
+  .sub { color: var(--ink-2); font-size: 14px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; }
+  .chip { min-width: 38px; height: 38px; padding: 0 7px; border-radius: 9px; background: var(--panel-2); display: grid; place-items: center; font-weight: 750; font-size: 16px; }
+  .chip.done { opacity: .3; }
+  .chip.cur { background: var(--ink); color: var(--mat-deep); }
+  .chip.halfc { box-shadow: inset 0 -4px 0 var(--ok); }
+  .chip.fix { background: transparent; color: var(--c-L); font-size: 14px; }
+  .time { font-size: 64px; line-height: 1; }
+  .time.run { color: var(--ok); }
+  .alg { font-size: 18px; font-weight: 650; line-height: 1.5; word-spacing: 3px; }
+  .dots { display: flex; gap: 8px; }
+  .dots i { width: 14px; height: 14px; border-radius: 50%; background: var(--panel-2); }
+  .dots i.on { background: var(--ok); }
+  .acts { display: flex; gap: 8px; width: 100%; margin-top: 4px; }
+  .acts button { flex: 1; min-height: 48px; border-radius: var(--r-m); background: var(--panel-2); font-weight: 700; }
+  .acts .main { background: var(--ok); color: #fff; }
+  .tapzone { position: absolute; inset: 0; background: transparent; }
+  .panel.tap .acts { position: relative; z-index: 1; }
+
+  .algs { display: flex; flex-direction: column; gap: 6px; }
+  .altbtn { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 12px; border-radius: var(--r-m); background: var(--panel); font-weight: 650; font-size: 14px; }
+  .altbtn svg.up { transform: rotate(180deg); }
+  ul { list-style: none; display: flex; flex-direction: column; gap: 4px; }
+  li button { width: 100%; display: grid; grid-template-columns: 20px 1fr; align-items: center; gap: 4px 10px; text-align: left; padding: 10px 12px; border-radius: var(--r-m); background: var(--panel); }
+  li button.on { box-shadow: inset 0 0 0 2px var(--ok); }
+  .radio { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--ink-3); }
+  li button.on .radio { box-shadow: inset 0 0 0 5px var(--ok); }
+  code { font-family: inherit; font-size: 14px; line-height: 1.45; word-spacing: 2px; }
+  li small { grid-column: 2; color: var(--ok); font-size: 12px; font-weight: 650; }
+  .skip { align-self: center; min-height: 40px; padding: 0 14px; color: var(--ink-2); font-size: 14px; }
+
+  .quick { display: flex; gap: 6px; margin-bottom: 10px; }
+  .quick button { flex: 1; min-height: 38px; border-radius: 999px; background: var(--panel-2); font-size: 13px; font-weight: 650; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .grid button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: var(--r-m); background: var(--panel-2); opacity: .45; }
+  .grid button.on { opacity: 1; box-shadow: inset 0 0 0 2px var(--ok); }
+  .grid b { font-size: 14px; }
+  .grid small { font-size: 11px; color: var(--ink-2); }
+  .row { display: flex; align-items: center; justify-content: space-between; padding: 12px 2px 0; font-size: 15px; }
+  .row input { width: 22px; height: 22px; accent-color: var(--ok); }
+  .okbtn { width: 100%; min-height: 50px; margin-top: 14px; border-radius: var(--r-m); background: var(--ink); color: var(--mat-deep); font-weight: 700; }
+
+  @media (orientation: landscape) and (max-height: 620px) {
+    .trainer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-rows: min-content; align-content: start; padding-left: calc(var(--safe-l) + 14px); padding-right: calc(var(--safe-r) + 14px); }
+    header, .caseRow { grid-column: 1; }
+    .cubes { grid-column: 1; grid-row: 3 / span 2; }
+    .panel { grid-column: 2; grid-row: 1 / span 3; }
+    .algs { grid-column: 2; }
+  }
+</style>

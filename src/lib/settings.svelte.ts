@@ -26,9 +26,10 @@ interface S {
   showNet: boolean;      // sin cubo: dibujo de la mezcla
   recMode: 'off' | 'solve' | 'scramble';  // grabar la vista del cubo
   recSound: boolean;     // clics de giros dentro del video
+  pllAuto: boolean;      // entrenador de PLL: pasar solo al siguiente caso
 }
 
-const defaults: S = { inspection: true, voice: true, hideTime: false, keepAwake: true, guided: true, sounds: true, replaySound: true, theme: 'tapete', top: 'U', front: 'F', dailyGoal: 20, holdMs: 300, splits: false, showNet: true, recMode: 'solve', recSound: true };
+const defaults: S = { inspection: true, voice: true, hideTime: false, keepAwake: true, guided: true, sounds: true, replaySound: true, theme: 'tapete', top: 'U', front: 'F', dailyGoal: 20, holdMs: 300, splits: false, showNet: true, recMode: 'solve', recSound: true, pllAuto: true };
 
 function load(): S {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return defaults; }

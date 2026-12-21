@@ -2,6 +2,8 @@
   import LibDiagram from './LibDiagram.svelte';
   import CasePlayer from './CasePlayer.svelte';
   import Sheet from './Sheet.svelte';
+  import PllTrainer from './PllTrainer.svelte';
+  let trainer = $state(false);
   import { PUZZLES, type PuzzleId } from '../lib/puzzles';
   import { sectionsFor, loadStore, saveStore, type AlgCase, type CaseStatus } from '../lib/library';
   import { sTap, sToggle } from '../lib/sound';
@@ -55,6 +57,12 @@
       <span class="prog num">{known} de {section.cases.length} aprendidos</span>
     </div>
     <span class="pbar"><i style="width: {(known / Math.max(1, section.cases.length)) * 100}%"></i></span>
+    {#if section.id === 'pll'}
+      <button class="train" onclick={() => { trainer = true; sTap(); }}>
+        <span><b>Entrenar PLL</b><small>Arma cada caso en tu cubo, practícalo y mide tus tiempos</small></span>
+        <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg>
+      </button>
+    {/if}
     {#if section.intro}<p class="intro">{section.intro}</p>{/if}
 
     <div class="filters">
@@ -82,6 +90,8 @@
     </ul>
   {/if}
 </div>
+
+{#if trainer}<PllTrainer onclose={() => (trainer = false)} />{/if}
 
 <Sheet open={!!open} onclose={() => (open = null)} title={open?.name ?? ''}>
   {#if open}
@@ -143,4 +153,9 @@
   .favb svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
   .favb.on { background: var(--panel-2) !important; color: var(--c-D) !important; }
   .favb.on svg { fill: var(--c-D); }
+  .train { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; padding: 14px 14px 14px 16px; margin: 4px 0 10px; border-radius: var(--r-m); background: var(--ok); color: #fff; }
+  .train span { display: flex; flex-direction: column; gap: 2px; }
+  .train b { font-size: 16px; }
+  .train small { font-size: 13px; color: rgba(255, 255, 255, .85); }
+  .train svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 </style>
