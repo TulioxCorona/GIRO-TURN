@@ -12,6 +12,13 @@ import { canon, caseFor, aufTo, orderOf } from './core';
 import { sTap, sSolved, sRecord } from '../sound';
 import { fmt } from '../stats';
 import { toast } from '../toast.svelte';
+import { loadStore, saveStore } from '../library';
+
+const PICK_KEY = 'giro.pll.picked';
+function loadPicked(): string[] {
+  try { const a = JSON.parse(localStorage.getItem(PICK_KEY) || 'null'); if (Array.isArray(a) && a.length) return a.filter((x) => x in PLL_OPTIONS); } catch { /* nada */ }
+  return Object.keys(PLL_OPTIONS);
+}
 
 export const PLL_IDS = Object.keys(PLL_OPTIONS);
 export type Mode = 'single' | 'chain';
@@ -48,7 +55,9 @@ class PllTrainer {
   mode = $state<Mode>('single');
   phase = $state<Phase>('idle');
   /** Casos elegidos para practicar. */
-  picked = $state<string[]>([...PLL_IDS]);
+  picked = $state<string[]>(loadPicked());
+  /** Tu lista de casos por aprender (la misma marca "Aprendiendo" de la biblioteca). */
+  list = $state<string[]>(PLL_IDS.filter((id) => loadStore()[`333-pll-${id}`]?.s === 'learning'));
   shuffle = $state(true);
   store = $state<Store>(load());
 
@@ -90,6 +99,26 @@ class PllTrainer {
   userCase(id = this.caseId) { return caseFor(this.algOf(id)); }
   cubeCase(id = this.caseId) { return toCubeFrame(this.userCase(id)); }
   orderOf(id = this.caseId) { return orderOf(this.algOf(id)); }
+
+  setPicked(ids: string[]) {
+    this.picked = ids;
+    try { localStorage.setItem(PICK_KEY, JSON.stringify(ids)); } catch { /* sin espacio */ }
+  }
+  inList(id: string) { return this.list.includes(id); }
+  toggleList(id: string) {
+    const st = loadStore();
+    const k = `333-pll-${id}`;
+    const on = !this.inList(id);
+    st[k] = { ...st[k], s: on ? 'learning' : (st[k]?.s === 'learning' ? null : st[k]?.s ?? null) };
+    saveStore(st);
+    this.list = on ? [...this.list, id] : this.list.filter((x) => x !== id);
+  }
+  /** Ya me lo sé: sale de la lista y queda marcado en la biblioteca. */
+  markKnown(id: string) {
+    const st = loadStore(); const k = `333-pll-${id}`;
+    st[k] = { ...st[k], s: 'known' }; saveStore(st);
+    this.list = this.list.filter((x) => x !== id);
+  }
 
   private save() { try { localStorage.setItem(KEY, JSON.stringify($state.snapshot(this.store))); } catch { /* sin espacio */ } }
   timesOf(id: string, mode: Mode = this.mode) { return (mode === 'single' ? this.store.times[id] : this.store.chain[id]) ?? []; }

@@ -295,7 +295,7 @@
     padding: 14px 18px; border-radius: var(--r-m);
     font-weight: 600; font-size: 15px; line-height: 1.35;
     animation: toast .2s ease-out;
-    z-index: 30;
+    z-index: 70;
   }
   @keyframes toast { from { transform: translateY(8px); opacity: 0; } }
 </style>

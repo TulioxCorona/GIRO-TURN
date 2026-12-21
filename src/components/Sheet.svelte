@@ -18,9 +18,9 @@
 {/if}
 
 <style>
-  .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 20; animation: fade .18s ease-out; }
+  .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 60; animation: fade .18s ease-out; }
   .sheet {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 21;
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 61;
     max-height: 82vh; display: flex; flex-direction: column;
     background: var(--panel);
     border-radius: var(--r-l) var(--r-l) 0 0;

@@ -10,7 +10,6 @@
   import { Cube3D } from '../lib/cube3d';
   import { shown } from '../lib/notation';
   import { fmt } from '../lib/stats';
-  import { loadStore } from '../lib/library';
   import { settings } from '../lib/settings.svelte';
   import { sTap } from '../lib/sound';
 
@@ -57,22 +56,21 @@
   const setMode = (m: 'single' | 'chain') => { if (pll.mode !== m) { pll.mode = m; sTap(); void pll.prepare(); } };
 
   // ----- Elegir casos -----
-  function quick(kind: 'all' | 'learning' | 'none') {
-    if (kind === 'all') pll.picked = [...PLL_IDS];
-    else if (kind === 'none') pll.picked = [];
-    else {
-      const st = loadStore();
-      const l = PLL_IDS.filter((id) => st[`333-pll-${id}`]?.s === 'learning');
-      pll.picked = l.length ? l : [...PLL_IDS];
-    }
+  function quick(kind: 'all' | 'list' | 'none') {
+    if (kind === 'all') pll.setPicked([...PLL_IDS]);
+    else if (kind === 'none') pll.setPicked([]);
+    else pll.setPicked(pll.list.length ? [...pll.list] : [...PLL_IDS]);
     sTap();
   }
   function toggle(id: string) {
-    pll.picked = pll.picked.includes(id) ? pll.picked.filter((x) => x !== id) : [...pll.picked, id];
+    pll.setPicked(pll.picked.includes(id) ? pll.picked.filter((x) => x !== id) : [...pll.picked, id]);
   }
+  let pickLabel = $derived(pll.picked.length === PLL_IDS.length ? 'Los 21'
+    : pll.list.length && pll.picked.length === pll.list.length && pll.list.every((x) => pll.picked.includes(x)) ? 'Mi lista'
+    : `${pll.picked.length} casos`);
   function closePicker() {
     pickOpen = false;
-    if (!pll.picked.length) pll.picked = [...PLL_IDS];
+    if (!pll.picked.length) pll.setPicked([...PLL_IDS]);
     if (!pll.picked.includes(pll.caseId)) pll.next();
   }
 </script>
@@ -94,8 +92,12 @@
       <b class="display">{pll.caseId}-perm</b>
       <small class="num">{best != null ? `Mejor ${fmt(best)}` : 'Sin tiempos'}{avg != null ? `   Promedio ${fmt(avg)}` : ''}</small>
     </div>
+    <button class="mark" class:on={pll.inList(pll.caseId)} onclick={() => { pll.toggleList(pll.caseId); sTap(); }} aria-pressed={pll.inList(pll.caseId)}>
+      <svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-3.5L7 20z" /></svg>
+      {pll.inList(pll.caseId) ? 'En mi lista' : 'A mi lista'}
+    </button>
     <button class="pick" onclick={() => (pickOpen = true)}>
-      {pll.picked.length === PLL_IDS.length ? 'Los 21' : `${pll.picked.length} casos`}
+      {pickLabel}
       <svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5" /></svg>
     </button>
   </div>
@@ -141,6 +143,9 @@
         <p class="sub num">{pll.repTimes.map((t) => fmt(t)).join('   ')}</p>
       {/if}
       {#if pll.auf}<p class="sub">Para dejarlo resuelto falta {shown(pll.auf)}</p>{/if}
+      {#if pll.inList(pll.caseId)}
+        <button class="known" onclick={() => { pll.markKnown(pll.caseId); sTap(); }}>Ya me lo sé, quitarlo de mi lista</button>
+      {/if}
       <div class="acts">
         <button onclick={() => pll.again()}>Otra vez</button>
         <button class="main" onclick={() => pll.next()}>Siguiente</button>
@@ -176,17 +181,23 @@
 <Sheet open={pickOpen} onclose={closePicker} title="Qué casos practicar">
   <div class="quick">
     <button onclick={() => quick('all')}>Todos</button>
-    <button onclick={() => quick('learning')}>Los que aprendo</button>
+    <button onclick={() => quick('list')} disabled={!pll.list.length}>Mi lista ({pll.list.length})</button>
     <button onclick={() => quick('none')}>Ninguno</button>
   </div>
+  <p class="hint2">Toca un caso para practicarlo. El marcador lo agrega a tu lista para aprender.</p>
   <div class="grid">
     {#each PLL_IDS as id}
       {@const b = pll.bestOf(id, 'single')}
-      <button class:on={pll.picked.includes(id)} onclick={() => toggle(id)} aria-pressed={pll.picked.includes(id)}>
-        <LibDiagram d={{ kind: 'pll', alg: pll.algOf(id) }} size={40} />
-        <b>{id}</b>
-        <small class="num">{b != null ? fmt(b) : '—'}</small>
-      </button>
+      <div class="tile" class:on={pll.picked.includes(id)}>
+        <button class="pickt" onclick={() => toggle(id)} aria-pressed={pll.picked.includes(id)} aria-label="Practicar {id}">
+          <LibDiagram d={{ kind: 'pll', alg: pll.algOf(id) }} size={40} />
+          <b>{id}</b>
+          <small class="num">{b != null ? fmt(b) : '—'}</small>
+        </button>
+        <button class="bm" class:on={pll.inList(id)} onclick={() => pll.toggleList(id)} aria-pressed={pll.inList(id)} aria-label="{id} en mi lista">
+          <svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-3.5L7 20z" /></svg>
+        </button>
+      </div>
     {/each}
   </div>
   <label class="row">
@@ -215,7 +226,8 @@
   .seg button { min-height: 38px; border-radius: 999px; font-weight: 650; font-size: 14px; color: var(--ink-2); }
   .seg button.on { background: var(--ink); color: var(--mat-deep); }
 
-  .caseRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .caseRow { display: flex; align-items: center; gap: 8px; }
+  .cname { flex: 1; }
   .cname { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .cname b { font-size: 28px; line-height: 1; }
   .cname small { color: var(--ink-2); font-size: 13px; white-space: pre; }
@@ -249,7 +261,7 @@
   .acts button { flex: 1; min-height: 48px; border-radius: var(--r-m); background: var(--panel-2); font-weight: 700; }
   .acts .main { background: var(--ok); color: #fff; }
   .tapzone { position: absolute; inset: 0; background: transparent; }
-  .panel.tap .acts { position: relative; z-index: 1; }
+  .panel.tap .acts, .panel.tap .known { position: relative; z-index: 1; }
 
   .algs { display: flex; flex-direction: column; gap: 6px; }
   .altbtn { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 12px; border-radius: var(--r-m); background: var(--panel); font-weight: 650; font-size: 14px; }
@@ -266,8 +278,19 @@
   .quick { display: flex; gap: 6px; margin-bottom: 10px; }
   .quick button { flex: 1; min-height: 38px; border-radius: 999px; background: var(--panel-2); font-size: 13px; font-weight: 650; }
   .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  .grid button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: var(--r-m); background: var(--panel-2); opacity: .45; }
-  .grid button.on { opacity: 1; box-shadow: inset 0 0 0 2px var(--ok); }
+  .tile { position: relative; border-radius: var(--r-m); background: var(--panel-2); }
+  .tile.on { box-shadow: inset 0 0 0 2px var(--ok); }
+  .pickt { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; opacity: .45; }
+  .tile.on .pickt { opacity: 1; }
+  .bm { position: absolute; top: 0; right: 0; width: 30px; height: 30px; display: grid; place-items: center; color: var(--ink-3); }
+  .bm svg, .mark svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+  .bm.on { color: var(--c-D); }
+  .bm.on svg, .mark.on svg { fill: currentColor; }
+  .hint2 { color: var(--ink-2); font-size: 13px; margin-bottom: 10px; }
+  .quick button:disabled { opacity: .4; }
+  .mark { display: flex; align-items: center; gap: 5px; min-height: 40px; padding: 0 12px; border-radius: 999px; background: var(--panel); font-size: 13px; font-weight: 650; color: var(--ink-2); white-space: nowrap; }
+  .mark.on { color: var(--c-D); }
+  .known { min-height: 40px; padding: 0 14px; border-radius: 999px; background: var(--panel-2); font-size: 13px; font-weight: 650; color: var(--ok); }
   .grid b { font-size: 14px; }
   .grid small { font-size: 11px; color: var(--ink-2); }
   .row { display: flex; align-items: center; justify-content: space-between; padding: 12px 2px 0; font-size: 15px; }
