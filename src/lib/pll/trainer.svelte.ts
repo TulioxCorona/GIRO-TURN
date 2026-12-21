@@ -79,6 +79,10 @@ class PllTrainer {
   auf = $state('');          // giro de U que falta al terminar
   running = $state(false);
 
+  /** Giros hechos desde que empezó el intento (para poder deshacerlos). */
+  done = $state<string[]>([]);
+  /** Regresando al caso después de un error. */
+  recovering = $state(false);
   private queue: string[] = [];
   private target = SOLVED;
   private chainStates: string[] = [];
@@ -161,7 +165,7 @@ class PllTrainer {
   /** Arma la guía para dejar el cubo listo (el caso, o resuelto en modo seguidos). */
   async prepare() {
     this.lastTime = null; this.auf = '';
-    this.reps = 0; this.repTimes = [];
+    this.reps = 0; this.repTimes = []; this.done = []; this.recovering = false;
     this.fixes = []; this.half = false; this.setupAt = 0;
     if (this.mode === 'single') this.target = this.cubeCase();
     else {
@@ -207,7 +211,7 @@ class PllTrainer {
 
   private matchesTarget() {
     const c = cube.facelets;
-    if (this.mode === 'chain') return aufTo(c) !== null;
+    if (this.mode === 'chain') return this.sameMaybeAuf(c, this.target);
     return c === this.target;
   }
 
@@ -225,9 +229,13 @@ class PllTrainer {
     if (this.phase === 'setup') this.guide(m);
     else if (this.phase === 'ready') {
       this.phase = 'solving';
-      this.t0 = performance.now(); this.tRep = this.t0;
+      this.done = [m];
+      const now = performance.now();
+      // Al volver de un error en modo seguidos, se sigue con las repeticiones que ya iban
+      if (!(this.mode === 'chain' && this.reps > 0)) this.t0 = now;
+      this.tRep = now;
       this.afterSolveMove();
-    } else if (this.phase === 'solving') this.afterSolveMove();
+    } else if (this.phase === 'solving') { this.done = [...this.done, m]; this.afterSolveMove(); }
     else if (this.phase === 'done' && this.mode === 'single') {
       // Si empieza a girar antes de que salga el siguiente, se prepara ya
       if (this.nextTimer) { clearTimeout(this.nextTimer); this.nextTimer = null; this.caseId = this.nextId(); void this.prepare(); }
@@ -262,7 +270,7 @@ class PllTrainer {
   /** ¿Ya quedó el cubo como debe? (por si los giros se contaron distinto) */
   private check() {
     if (this.phase === 'setup' && this.matchesTarget()) {
-      this.phase = 'ready'; this.fixes = []; this.half = false;
+      this.phase = 'ready'; this.fixes = []; this.half = false; this.recovering = false;
       sTap();
     }
   }
@@ -278,6 +286,7 @@ class PllTrainer {
         this.repTimes = [...this.repTimes, now - this.tRep];
         this.tRep = now;
         this.reps = k + 1;
+        this.done = [];
         if (this.reps >= this.repsNeeded) return this.finish(aufTo(c) ?? '');
         sTap();
       }
@@ -300,7 +309,8 @@ class PllTrainer {
   }
 
   private finish(auf: string) {
-    const t = performance.now() - this.t0;
+    // En modo seguidos el total es la suma de repeticiones (no cuenta lo que tardaste en corregir)
+    const t = this.mode === 'chain' && this.repTimes.length ? this.repTimes.reduce((a, b) => a + b, 0) : performance.now() - this.t0;
     this.lastTime = t; this.auf = auf;
     this.phase = 'done';
     const id = this.caseId;
@@ -313,6 +323,38 @@ class PllTrainer {
     if (this.mode === 'single' && settings.v.pllAuto) {
       this.nextTimer = setTimeout(() => { this.nextTimer = null; if (this.running && this.phase === 'done') { this.caseId = this.nextId(); void this.prepare(); } }, 1600);
     }
+  }
+
+  /** Cuántos giros de cara tiene el algoritmo (M cuenta como 2, las rotaciones no cuentan). */
+  get algMoves(): number {
+    return this.algOf(this.caseId).split(/\s+/).reduce((n, t) => n + (/^[xyz]/.test(t) ? 0 : /^[MES]/.test(t) ? 2 : 1), 0);
+  }
+  /** ¿Parece que se equivocó? (muchos más giros de los que lleva el algoritmo) */
+  get suspect(): boolean {
+    if (this.phase !== 'solving') return false;
+    const per = this.mode === 'chain' ? this.algMoves * (this.reps + 1) : this.algMoves;
+    return this.done.length > per + 6;
+  }
+
+  /** Me equivoqué: giros para regresar al caso (o a la última repetición) sin armarlo desde cero. */
+  async recover() {
+    if (this.phase !== 'solving') return;
+    const want = this.mode === 'single' ? this.cubeCase() : (this.reps > 0 ? this.chainStates[this.reps - 1] : SOLVED);
+    const from = cube.facelets;
+    // Opción 1: deshacer lo que hiciste (natural si fueron pocos giros)
+    const undo = simplify(this.done.slice().reverse().map(invertMove));
+    let path: string[] | null = applyMoves(from, undo.join(' ')) === want || (this.mode === 'chain' && this.sameMaybeAuf(applyMoves(from, undo.join(' ')), want)) ? undo : null;
+    // Opción 2: el camino más corto que calcula el solucionador
+    this.phase = 'setup'; this.recovering = true; this.computing = true;
+    this.target = want; this.setupAt = 0; this.fixes = []; this.half = false; this.done = [];
+    try {
+      const short = await movesBetween(from, want);
+      if (!path || short.length < path.length) path = simplify(short);
+    } catch { /* se queda con deshacer */ }
+    this.computing = false;
+    this.setup = path ?? [];
+    if (this.mode === 'single') { this.lastTime = null; }
+    this.check();
   }
 
   /** Siguiente caso (botón). */

@@ -116,7 +116,7 @@
 
   <section class="panel" class:tap={!live}>
     {#if pll.phase === 'setup'}
-      <p class="step">{pll.mode === 'chain' ? 'Primero, deja tu cubo resuelto' : 'Arma el caso en tu cubo'}</p>
+      <p class="step">{pll.recovering ? (pll.mode === 'chain' && pll.reps > 0 ? `Regresa a la repetición ${pll.reps}` : 'Regresa al caso') : pll.mode === 'chain' ? 'Primero, deja tu cubo resuelto' : 'Arma el caso en tu cubo'}</p>
       {#if pll.computing}
         <p class="sub">Calculando los giros…</p>
       {:else if pll.fixes.length}
@@ -137,6 +137,11 @@
       {/if}
       <div class="time display num" class:run={pll.phase === 'solving'}>{fmt(elapsed)}</div>
       <p class="alg">{alg}</p>
+      {#if pll.phase === 'solving' && live}
+        <button class="oops" class:hot={pll.suspect} onclick={() => { pll.recover(); sTap(); }}>
+          {pll.suspect ? '¿Te equivocaste? Regresar al caso' : 'Me equivoqué'}
+        </button>
+      {/if}
     {:else if pll.phase === 'done'}
       <div class="time display num done">{fmt(pll.lastTime ?? 0)}</div>
       {#if pll.mode === 'chain' && pll.repTimes.length}
@@ -260,6 +265,8 @@
   .acts { display: flex; gap: 8px; width: 100%; margin-top: 4px; }
   .acts button { flex: 1; min-height: 48px; border-radius: var(--r-m); background: var(--panel-2); font-weight: 700; }
   .acts .main { background: var(--ok); color: #fff; }
+  .oops { min-height: 40px; padding: 0 16px; border-radius: 999px; background: var(--panel-2); font-size: 14px; font-weight: 650; color: var(--ink-2); }
+  .oops.hot { background: var(--c-L); color: #fff; }
   .tapzone { position: absolute; inset: 0; background: transparent; }
   .panel.tap .acts, .panel.tap .known { position: relative; z-index: 1; }
 
