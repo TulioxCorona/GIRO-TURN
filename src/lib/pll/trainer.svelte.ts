@@ -24,10 +24,14 @@ export const PLL_IDS = Object.keys(PLL_OPTIONS);
 export type Mode = 'single' | 'chain';
 export type Phase = 'idle' | 'setup' | 'ready' | 'solving' | 'done';
 
-interface Store { fav: Record<string, number>; times: Record<string, number[]>; chain: Record<string, number[]> }
+/** Un tiempo del entrenador: ms, fecha y cuál de los algoritmos usaste. */
+export interface Rec { t: number; d: number; a: number }
+interface Store { fav: Record<string, number>; times: Record<string, Rec[]>; chain: Record<string, Rec[]> }
+// Las versiones anteriores guardaban solo números
+const fix = (m: Record<string, any[]>) => Object.fromEntries(Object.entries(m ?? {}).map(([k, v]) => [k, v.map((x: any) => (typeof x === 'number' ? { t: x, d: 0, a: 0 } : x))]));
 const KEY = 'giro.pll';
 function load(): Store {
-  try { return { fav: {}, times: {}, chain: {}, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; }
+  try { const r = { fav: {}, times: {}, chain: {}, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; return { ...r, times: fix(r.times), chain: fix(r.chain) }; }
   catch { return { fav: {}, times: {}, chain: {} }; }
 }
 
@@ -125,7 +129,27 @@ class PllTrainer {
   }
 
   private save() { try { localStorage.setItem(KEY, JSON.stringify($state.snapshot(this.store))); } catch { /* sin espacio */ } }
-  timesOf(id: string, mode: Mode = this.mode) { return (mode === 'single' ? this.store.times[id] : this.store.chain[id]) ?? []; }
+  entriesOf(id: string, mode: Mode = this.mode): Rec[] { return (mode === 'single' ? this.store.times[id] : this.store.chain[id]) ?? []; }
+  timesOf(id: string, mode: Mode = this.mode) { return this.entriesOf(id, mode).map((r) => r.t); }
+  /** Borra un tiempo (por su posición en la lista de ese caso). */
+  removeTime(id: string, mode: Mode, i: number) {
+    const list = mode === 'single' ? 'times' : 'chain';
+    const arr = [...(this.store[list][id] ?? [])]; arr.splice(i, 1);
+    this.store[list] = { ...this.store[list], [id]: arr };
+    this.save();
+  }
+  clearTimes(id: string | null, mode: Mode) {
+    const list = mode === 'single' ? 'times' : 'chain';
+    if (id) { const m = { ...this.store[list] }; delete m[id]; this.store[list] = m; } else this.store[list] = {};
+    this.save();
+  }
+  /** Datos para el respaldo. */
+  exportData() { return $state.snapshot(this.store); }
+  importData(d: any) {
+    if (!d || typeof d !== 'object') return;
+    this.store = { fav: { ...this.store.fav, ...(d.fav ?? {}) }, times: fix(d.times), chain: fix(d.chain) };
+    this.save();
+  }
   bestOf(id: string, mode: Mode = this.mode) { const t = this.timesOf(id, mode); return t.length ? Math.min(...t) : null; }
   avgOf(id: string, mode: Mode = this.mode) { const t = this.timesOf(id, mode).slice(-12); return t.length ? t.reduce((a, b) => a + b, 0) / t.length : null; }
 
@@ -316,7 +340,7 @@ class PllTrainer {
     const id = this.caseId;
     const list = this.mode === 'single' ? 'times' : 'chain';
     const prevBest = this.bestOf(id);
-    const arr = [...(this.store[list][id] ?? []), Math.round(t)].slice(-50);
+    const arr = [...(this.store[list][id] ?? []), { t: Math.round(t), d: Date.now(), a: this.algIndex(id) }].slice(-500);
     this.store[list] = { ...this.store[list], [id]: arr };
     this.save();
     if (prevBest != null && t < prevBest) { sRecord(); toast.say(`Récord de ${id}: ${fmt(t)}`); } else sSolved();

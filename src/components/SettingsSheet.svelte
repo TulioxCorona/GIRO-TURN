@@ -26,6 +26,7 @@
   }
   import { db } from '../lib/db.svelte';
   import { exportCsv, exportBackup, readBackup } from '../lib/backup';
+  import { pll } from '../lib/pll/trainer.svelte';
 
   let { open, onclose, onmessage }: { open: boolean; onclose: () => void; onmessage: (t: string) => void } = $props();
   let file: HTMLInputElement;
@@ -61,7 +62,10 @@
     (e.target as HTMLInputElement).value = '';
     if (!f) return;
     run(async () => {
-      const n = await db.importAll(await readBackup(f));
+      const data = await readBackup(f);
+      const n = await db.importAll(data);
+      if (data?.pll) pll.importData(data.pll);
+      if (data?.library) { try { const cur = JSON.parse(localStorage.getItem('giro.library') || '{}'); localStorage.setItem('giro.library', JSON.stringify({ ...data.library, ...cur })); } catch { /* nada */ } }
       return n === 1 ? 'Se agregó 1 resolución' : `Se agregaron ${n} resoluciones`;
     });
   }

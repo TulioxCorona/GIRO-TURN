@@ -22,7 +22,9 @@ async function deliver(name: string, text: string, mime: string) {
 const stamp = () => new Date().toISOString().slice(0, 10);
 
 export async function exportBackup(): Promise<string> {
-  const data = await db.exportAll();
+  const data: any = await db.exportAll();
+  // Entrenador de PLL y biblioteca de algoritmos (viven fuera de la base de tiempos)
+  try { data.pll = JSON.parse(localStorage.getItem('giro.pll') || 'null'); data.library = JSON.parse(localStorage.getItem('giro.library') || 'null'); } catch { /* sin datos */ }
   await deliver(`giro-respaldo-${stamp()}.json`, JSON.stringify(data), 'application/json');
   return 'Respaldo listo';
 }
@@ -64,4 +66,13 @@ export async function deliverBlob(name: string, blob: Blob, dialogTitle = 'Guard
   });
   const w = await Filesystem.writeFile({ path: name, data: b64, directory: Directory.Cache });
   await Share.share({ title: name, files: [w.uri], dialogTitle });
+}
+
+/** Tiempos del entrenador de PLL en CSV. */
+export async function exportPllCsv(rows: { caso: string; modo: string; t: number; d: number; alg: string }[]): Promise<string> {
+  const q = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  const lines = ['Caso,Modo,Tiempo,Tiempo (s),Fecha,Algoritmo'];
+  for (const r of rows) lines.push([r.caso, r.modo, fmt(r.t), (r.t / 1000).toFixed(3), r.d ? new Date(r.d).toISOString() : '', q(r.alg)].join(','));
+  await deliver(`giro-pll-${stamp()}.csv`, '\ufeff' + lines.join('\n'), 'text/csv');
+  return 'CSV listo';
 }

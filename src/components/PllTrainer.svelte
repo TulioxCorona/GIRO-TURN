@@ -13,6 +13,8 @@
   import { settings } from '../lib/settings.svelte';
   import { sTap } from '../lib/sound';
   import ViewTurns from './ViewTurns.svelte';
+  import PllTimes from './PllTimes.svelte';
+  let timesOpen = $state(false);
 
   let { onclose }: { onclose: () => void } = $props();
 
@@ -98,7 +100,7 @@
   <div class="caseRow">
     <div class="cname">
       <b class="display">{pll.caseId}-perm</b>
-      <small class="num">{best != null ? `Mejor ${fmt(best)}` : 'Sin tiempos'}{avg != null ? `   Promedio ${fmt(avg)}` : ''}</small>
+      <button class="tlink num" onclick={() => (timesOpen = true)}>{best != null ? `Mejor ${fmt(best)}` : 'Sin tiempos'}{avg != null ? `   Promedio ${fmt(avg)}` : ''}<span>Mis tiempos</span></button>
     </div>
     <button class="mark" class:on={pll.inList(pll.caseId)} onclick={() => { pll.toggleList(pll.caseId); sTap(); }} aria-pressed={pll.inList(pll.caseId)}>
       <svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-3.5L7 20z" /></svg>
@@ -192,6 +194,8 @@
   </div>
 </div>
 
+<PllTimes open={timesOpen} onclose={() => (timesOpen = false)} />
+
 <Sheet open={pickOpen} onclose={closePicker} title="Qué casos practicar">
   <div class="quick">
     <button onclick={() => quick('all')}>Todos</button>
@@ -244,7 +248,8 @@
   .cname { flex: 1; }
   .cname { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .cname b { font-size: 28px; line-height: 1; }
-  .cname small { color: var(--ink-2); font-size: 13px; white-space: pre; }
+  .tlink { color: var(--ink-2); font-size: 13px; white-space: pre; text-align: left; min-height: 30px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .tlink span { color: var(--ink); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
   .pick { display: flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 10px 0 14px; border-radius: 999px; background: var(--panel); font-weight: 650; font-size: 14px; }
   .pick svg { width: 18px; height: 18px; }
 
