@@ -7,14 +7,20 @@
   import { stepsOf, partial, apply } from '../lib/algplay';
   import { turnClick } from '../lib/sound';
   import { settings } from '../lib/settings.svelte';
+  import { toCubeFace } from '../lib/notation';
+  import * as THREE from 'three';
 
   /** Animación de un algoritmo de 3x3: empieza en el caso y termina resuelto. */
   let { alg }: { alg: string } = $props();
 
   const steps = stepsOf(alg);
   const start = applyAlg(SOLVED, invertAlg(alg));
-  const states = [start];
-  for (const s of steps) states.push(apply(states[states.length - 1], s));
+  const raw = [start];
+  for (const s of steps) raw.push(apply(raw[raw.length - 1], s));
+  // Los estados están escritos con tus caras (U = tu color de arriba): se pintan con tus colores
+  // y se dibujan sin girar el marco, así el caso siempre queda arriba, como lo sostienes.
+  const paint = (st: string) => st.split('').map((c) => toCubeFace(c)).join('');
+  const states = raw.map(paint);
 
   const STEP = 420, ANIM = 300;
   let host: HTMLDivElement;
@@ -42,7 +48,7 @@
 
   onMount(() => {
     view = new Cube3D({ manual: true, preserve: true });
-    view.setFixedView(currentView());
+    view.setFixedView({ frame: new THREE.Quaternion(), adjust: currentView().adjust });
     host.appendChild(view.canvas);
     let raf = 0;
     const loop = (now: number) => {

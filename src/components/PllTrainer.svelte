@@ -3,8 +3,7 @@
   import CubeView from './CubeView.svelte';
   import LibDiagram from './LibDiagram.svelte';
   import Sheet from './Sheet.svelte';
-  import { pll, PLL_IDS } from '../lib/pll/trainer.svelte';
-  import { PLL_OPTIONS } from '../lib/pll/options';
+  import type { Trainer } from '../lib/pll/trainer.svelte';
   import { cube } from '../lib/cube.svelte';
   import { getView, currentView } from '../lib/view';
   import { Cube3D } from '../lib/cube3d';
@@ -16,7 +15,7 @@
   import PllTimes from './PllTimes.svelte';
   let timesOpen = $state(false);
 
-  let { onclose }: { onclose: () => void } = $props();
+  let { onclose, t }: { onclose: () => void; t: Trainer } = $props();
 
   let live = $derived(cube.status === 'connected' || cube.status === 'demo');
   let pickOpen = $state(false);
@@ -28,12 +27,12 @@
     let raf = 0;
     const loop = () => { now = performance.now(); if (exFrames > 0) { exFrames--; drawEx(); } raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop);
-    if (!pll.running) pll.start();
-    return () => { cancelAnimationFrame(raf); pll.stop(); getView().setHint(null); };
+    if (!t.running) t.start();
+    return () => { cancelAnimationFrame(raf); t.stop(); getView().setHint(null); };
   });
 
   // Flecha en el cubo en vivo mientras se arma el caso
-  $effect(() => { getView().setHint(pll.hint); });
+  $effect(() => { getView().setHint(t.hint); });
 
   // ----- Cubo de ejemplo: cómo debe quedar el caso, con tus colores -----
   let exHost: HTMLDivElement;
@@ -53,35 +52,35 @@
   function exDown(e: PointerEvent) { dragging = true; px = e.clientX; py = e.clientY; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); }
   function exMove(e: PointerEvent) { if (!dragging || !ex) return; ex.dragBy(e.clientX - px, e.clientY - py); px = e.clientX; py = e.clientY; drawEx(); }
   function exReset() { if (!ex) return; ex.setFixedView(currentView()); drawEx(); }
-  function drawEx() { ex?.renderPose(pll.cubeCase(), [], undefined, undefined); }
-  $effect(() => { pll.caseId; pll.store.fav; settings.v.top; settings.v.front; drawEx(); });
+  function drawEx() { ex?.renderPose(t.cubeCase(), [], undefined, undefined); }
+  $effect(() => { t.caseId; t.store.fav; settings.v.top; settings.v.front; drawEx(); });
 
-  let elapsed = $derived(pll.phase === 'solving' ? now - pll.t0 : pll.lastTime ?? 0);
-  let alg = $derived(pll.algOf(pll.caseId));
-  let opts = $derived(PLL_OPTIONS[pll.caseId]);
-  let favIdx = $derived(pll.algIndex(pll.caseId));
-  let best = $derived(pll.bestOf(pll.caseId));
-  let avg = $derived(pll.avgOf(pll.caseId));
+  let elapsed = $derived(t.phase === 'solving' ? now - t.t0 : t.lastTime ?? 0);
+  let alg = $derived(t.algOf(t.caseId));
+  let opts = $derived(t.optionsOf(t.caseId));
+  let favIdx = $derived(t.algIndex(t.caseId));
+  let best = $derived(t.bestOf(t.caseId));
+  let avg = $derived(t.avgOf(t.caseId));
 
-  const setMode = (m: 'single' | 'chain') => { if (pll.mode !== m) { pll.mode = m; sTap(); void pll.prepare(); } };
+  const setMode = (m: 'single' | 'chain') => { if (t.mode !== m) { t.mode = m; sTap(); void t.prepare(); } };
 
   // ----- Elegir casos -----
   function quick(kind: 'all' | 'list' | 'none') {
-    if (kind === 'all') pll.setPicked([...PLL_IDS]);
-    else if (kind === 'none') pll.setPicked([]);
-    else pll.setPicked(pll.list.length ? [...pll.list] : [...PLL_IDS]);
+    if (kind === 'all') t.setPicked([...t.ids]);
+    else if (kind === 'none') t.setPicked([]);
+    else t.setPicked(t.list.length ? [...t.list] : [...t.ids]);
     sTap();
   }
   function toggle(id: string) {
-    pll.setPicked(pll.picked.includes(id) ? pll.picked.filter((x) => x !== id) : [...pll.picked, id]);
+    t.setPicked(t.picked.includes(id) ? t.picked.filter((x) => x !== id) : [...t.picked, id]);
   }
-  let pickLabel = $derived(pll.picked.length === PLL_IDS.length ? 'Los 21'
-    : pll.list.length && pll.picked.length === pll.list.length && pll.list.every((x) => pll.picked.includes(x)) ? 'Mi lista'
-    : `${pll.picked.length} casos`);
+  let pickLabel = $derived(t.picked.length === t.ids.length ? `Los ${t.ids.length}`
+    : t.list.length && t.picked.length === t.list.length && t.list.every((x) => t.picked.includes(x)) ? 'Mi lista'
+    : `${t.picked.length} casos`);
   function closePicker() {
     pickOpen = false;
-    if (!pll.picked.length) pll.setPicked([...PLL_IDS]);
-    if (!pll.picked.includes(pll.caseId)) pll.next();
+    if (!t.picked.length) t.setPicked([...t.ids]);
+    if (!t.picked.includes(t.caseId)) t.next();
   }
 </script>
 
@@ -90,21 +89,21 @@
     <button class="x" onclick={onclose} aria-label="Cerrar entrenador">
       <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
     </button>
-    <h2>Entrenador de PLL</h2>
+    <h2>{t.cfg.title}</h2>
     <div class="seg" role="group" aria-label="Modo">
-      <button class:on={pll.mode === 'single'} onclick={() => setMode('single')}>Uno por uno</button>
-      <button class:on={pll.mode === 'chain'} onclick={() => setMode('chain')}>Seguidos</button>
+      <button class:on={t.mode === 'single'} onclick={() => setMode('single')}>Uno por uno</button>
+      <button class:on={t.mode === 'chain'} onclick={() => setMode('chain')}>Seguidos</button>
     </div>
   </header>
 
   <div class="caseRow">
     <div class="cname">
-      <b class="display">{pll.caseId}-perm</b>
+      <b class="display">{t.cfg.label(t.caseId)}{#if t.cfg.sub(t.caseId)}<em>&nbsp;{t.cfg.sub(t.caseId)}</em>{/if}</b>
       <button class="tlink num" onclick={() => (timesOpen = true)}>{best != null ? `Mejor ${fmt(best)}` : 'Sin tiempos'}{avg != null ? `   Promedio ${fmt(avg)}` : ''}<span>Mis tiempos</span></button>
     </div>
-    <button class="mark" class:on={pll.inList(pll.caseId)} onclick={() => { pll.toggleList(pll.caseId); sTap(); }} aria-pressed={pll.inList(pll.caseId)}>
+    <button class="mark" class:on={t.inList(t.caseId)} onclick={() => { t.toggleList(t.caseId); sTap(); }} aria-pressed={t.inList(t.caseId)}>
       <svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-3.5L7 20z" /></svg>
-      {pll.inList(pll.caseId) ? 'En mi lista' : 'A mi lista'}
+      {t.inList(t.caseId) ? 'En mi lista' : 'A mi lista'}
     </button>
     <button class="pick" onclick={() => (pickOpen = true)}>
       {pickLabel}
@@ -121,67 +120,67 @@
       <div class="exhost" bind:this={exHost} onpointerdown={exDown} onpointermove={exMove} onpointerup={() => (dragging = false)} onpointercancel={() => (dragging = false)} ondblclick={exReset} role="img" aria-label="Cubo de ejemplo; arrástralo para girarlo, doble toque para volver"></div>
       <div class="exturn"><ViewTurns compact onturn={turnEx} /></div>
       <span class="lbl">Así debe quedar</span>
-      <div class="dia"><LibDiagram d={{ kind: 'pll', alg }} size={54} /></div>
+      <div class="dia"><LibDiagram d={{ kind: t.cfg.kind, alg }} size={54} /></div>
     </div>
   </div>
 
   <section class="panel" class:tap={!live}>
-    {#if pll.phase === 'setup'}
-      <p class="step">{pll.recovering ? (pll.mode === 'chain' && pll.reps > 0 ? `Regresa a la repetición ${pll.reps}` : 'Regresa al caso') : pll.mode === 'chain' ? 'Primero, deja tu cubo resuelto' : 'Arma el caso en tu cubo'}</p>
-      {#if pll.computing}
+    {#if t.phase === 'setup'}
+      <p class="step">{t.recovering ? (t.mode === 'chain' && t.reps > 0 ? `Regresa a la repetición ${t.reps}` : 'Regresa al caso') : t.mode === 'chain' ? 'Primero, deja tu cubo resuelto' : 'Arma el caso en tu cubo'}</p>
+      {#if t.computing}
         <p class="sub">Calculando los giros…</p>
-      {:else if pll.fixes.length}
-        <div class="chips"><span class="chip fix">Deshaz</span>{#each pll.fixes as f}<span class="chip cur">{shown(f)}</span>{/each}</div>
+      {:else if t.fixes.length}
+        <div class="chips"><span class="chip fix">Deshaz</span>{#each t.fixes as f}<span class="chip cur">{shown(f)}</span>{/each}</div>
       {:else}
         <div class="chips">
-          {#each pll.setup as m, i}
-            <span class="chip" class:done={i < pll.setupAt} class:cur={i === pll.setupAt} class:halfc={i === pll.setupAt && pll.half}>{shown(m)}</span>
+          {#each t.setup as m, i}
+            <span class="chip" class:done={i < t.setupAt} class:cur={i === t.setupAt} class:halfc={i === t.setupAt && t.half}>{shown(m)}</span>
           {/each}
         </div>
       {/if}
-    {:else if pll.phase === 'ready' || pll.phase === 'solving'}
-      {#if pll.mode === 'chain'}
-        <p class="step">Haz el algoritmo {pll.repsNeeded} veces seguidas, sin giros de más</p>
-        <div class="dots">{#each Array(pll.repsNeeded) as _, i}<i class:on={i < pll.reps}></i>{/each}</div>
+    {:else if t.phase === 'ready' || t.phase === 'solving'}
+      {#if t.mode === 'chain'}
+        <p class="step">Haz el algoritmo {t.repsNeeded} veces seguidas, sin giros de más</p>
+        <div class="dots">{#each Array(t.repsNeeded) as _, i}<i class:on={i < t.reps}></i>{/each}</div>
       {:else}
-        <p class="step">{pll.phase === 'ready' ? (live ? 'Listo. El tiempo empieza con tu primer giro' : 'Toca para empezar') : (live ? 'Se detiene solo al resolverlo' : 'Toca al terminar')}</p>
+        <p class="step">{t.phase === 'ready' ? (live ? 'Listo. El tiempo empieza con tu primer giro' : 'Toca para empezar') : (live ? 'Se detiene solo al resolverlo' : 'Toca al terminar')}</p>
       {/if}
-      <div class="time display num" class:run={pll.phase === 'solving'}>{fmt(elapsed)}</div>
+      <div class="time display num" class:run={t.phase === 'solving'}>{fmt(elapsed)}</div>
       <p class="alg">{alg}</p>
-      {#if pll.phase === 'solving' && live}
-        <button class="oops" class:hot={pll.suspect} onclick={() => { pll.recover(); sTap(); }}>
-          {pll.suspect ? '¿Te equivocaste? Regresar al caso' : 'Me equivoqué'}
+      {#if t.phase === 'solving' && live}
+        <button class="oops" class:hot={t.suspect} onclick={() => { t.recover(); sTap(); }}>
+          {t.suspect ? '¿Te equivocaste? Regresar al caso' : 'Me equivoqué'}
         </button>
       {/if}
-    {:else if pll.phase === 'done'}
-      <div class="time display num done">{fmt(pll.lastTime ?? 0)}</div>
-      {#if pll.mode === 'chain' && pll.repTimes.length}
-        <p class="sub num">{pll.repTimes.map((t) => fmt(t)).join('   ')}</p>
+    {:else if t.phase === 'done'}
+      <div class="time display num done">{fmt(t.lastTime ?? 0)}</div>
+      {#if t.mode === 'chain' && t.repTimes.length}
+        <p class="sub num">{t.repTimes.map((x) => fmt(x)).join('   ')}</p>
       {/if}
-      {#if pll.auf}<p class="sub">Para dejarlo resuelto falta {shown(pll.auf)}</p>{/if}
-      {#if pll.inList(pll.caseId)}
-        <button class="known" onclick={() => { pll.markKnown(pll.caseId); sTap(); }}>Ya me lo sé, quitarlo de mi lista</button>
+      {#if t.auf}<p class="sub">Para dejarlo resuelto falta {shown(t.auf)}</p>{/if}
+      {#if t.inList(t.caseId)}
+        <button class="known" onclick={() => { t.markKnown(t.caseId); sTap(); }}>Ya me lo sé, quitarlo de mi lista</button>
       {/if}
       <div class="acts">
-        <button onclick={() => pll.again()}>Otra vez</button>
-        <button class="main" onclick={() => pll.next()}>Siguiente</button>
+        <button onclick={() => t.again()}>Otra vez</button>
+        <button class="main" onclick={() => t.next()}>Siguiente</button>
       </div>
     {/if}
-    {#if !live && (pll.phase === 'ready' || pll.phase === 'solving' || pll.phase === 'done')}
-      <button class="tapzone" onclick={() => pll.tap()} aria-label={pll.phase === 'solving' ? 'Detener' : 'Empezar'}></button>
+    {#if !live && (t.phase === 'ready' || t.phase === 'solving' || t.phase === 'done')}
+      <button class="tapzone" onclick={() => t.tap()} aria-label={t.phase === 'solving' ? 'Detener' : 'Empezar'}></button>
     {/if}
   </section>
 
   <div class="algs">
     <button class="altbtn" onclick={() => (showAlts = !showAlts)} aria-expanded={showAlts}>
-      Algoritmos para {pll.caseId}-perm ({opts.length})
+      Algoritmos para {t.cfg.label(t.caseId)} ({opts.length})
       <svg viewBox="0 0 24 24" class:up={showAlts}><path d="M7 10l5 5 5-5" /></svg>
     </button>
     {#if showAlts}
       <ul>
         {#each opts as a, i}
           <li>
-            <button class:on={favIdx === i} onclick={() => pll.setFav(pll.caseId, i)} aria-pressed={favIdx === i}>
+            <button class:on={favIdx === i} onclick={() => t.setFav(t.caseId, i)} aria-pressed={favIdx === i}>
               <span class="radio"></span>
               <code>{a}</code>
               {#if favIdx === i}<small>El que uso</small>{/if}
@@ -190,29 +189,29 @@
         {/each}
       </ul>
     {/if}
-    <button class="skip" onclick={() => pll.skip()}>Saltar este caso</button>
+    <button class="skip" onclick={() => t.skip()}>Saltar este caso</button>
   </div>
 </div>
 
-<PllTimes open={timesOpen} onclose={() => (timesOpen = false)} />
+<PllTimes {t} open={timesOpen} onclose={() => (timesOpen = false)} />
 
 <Sheet open={pickOpen} onclose={closePicker} title="Qué casos practicar">
   <div class="quick">
     <button onclick={() => quick('all')}>Todos</button>
-    <button onclick={() => quick('list')} disabled={!pll.list.length}>Mi lista ({pll.list.length})</button>
+    <button onclick={() => quick('list')} disabled={!t.list.length}>Mi lista ({t.list.length})</button>
     <button onclick={() => quick('none')}>Ninguno</button>
   </div>
   <p class="hint2">Toca un caso para practicarlo. El marcador lo agrega a tu lista para aprender.</p>
   <div class="grid">
-    {#each PLL_IDS as id}
-      {@const b = pll.bestOf(id, 'single')}
-      <div class="tile" class:on={pll.picked.includes(id)}>
-        <button class="pickt" onclick={() => toggle(id)} aria-pressed={pll.picked.includes(id)} aria-label="Practicar {id}">
-          <LibDiagram d={{ kind: 'pll', alg: pll.algOf(id) }} size={40} />
+    {#each t.ids as id}
+      {@const b = t.bestOf(id, 'single')}
+      <div class="tile" class:on={t.picked.includes(id)}>
+        <button class="pickt" onclick={() => toggle(id)} aria-pressed={t.picked.includes(id)} aria-label="Practicar {id}">
+          <LibDiagram d={{ kind: t.cfg.kind, alg: t.algOf(id) }} size={40} />
           <b>{id}</b>
           <small class="num">{b != null ? fmt(b) : '—'}</small>
         </button>
-        <button class="bm" class:on={pll.inList(id)} onclick={() => pll.toggleList(id)} aria-pressed={pll.inList(id)} aria-label="{id} en mi lista">
+        <button class="bm" class:on={t.inList(id)} onclick={() => t.toggleList(id)} aria-pressed={t.inList(id)} aria-label="{id} en mi lista">
           <svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-3.5L7 20z" /></svg>
         </button>
       </div>
@@ -220,7 +219,7 @@
   </div>
   <label class="row">
     <span>Orden al azar</span>
-    <input type="checkbox" checked={pll.shuffle} onchange={(e) => (pll.shuffle = e.currentTarget.checked)} />
+    <input type="checkbox" checked={t.shuffle} onchange={(e) => (t.shuffle = e.currentTarget.checked)} />
   </label>
   <label class="row">
     <span>Pasar solo al siguiente caso</span>
@@ -248,6 +247,7 @@
   .cname { flex: 1; }
   .cname { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .cname b { font-size: 28px; line-height: 1; }
+  .cname em { font-style: normal; font-size: 16px; color: var(--ink-2); font-weight: 650; }
   .tlink { color: var(--ink-2); font-size: 13px; white-space: pre; text-align: left; min-height: 30px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .tlink span { color: var(--ink); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
   .pick { display: flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 10px 0 14px; border-radius: 999px; background: var(--panel); font-weight: 650; font-size: 14px; }

@@ -1,4 +1,5 @@
 // Cronómetro: mezcla guiada, inspección, inicio con el primer giro y fin al resolver.
+import { comp } from './comp.svelte';
 import { cubeTimestampLinearFit } from 'gan-web-bluetooth';
 import { cube, type MoveEntry } from './cube.svelte';
 import { db } from './db.svelte';
@@ -179,7 +180,7 @@ class Timer {
   }
 
   private scrambled() {
-    if (settings.v.inspection) this.startInspection();
+    if (settings.v.inspection || comp.active) this.startInspection();
     else this.phase = 'ready';
   }
 
@@ -295,11 +296,12 @@ class Timer {
       scramble: this.scramble,
       moves: moves.length ? moves : undefined,
       smart: this.smart,
-      inspection: settings.v.inspection ? Math.round(Math.min(used ?? 0, 17000)) : undefined,
+      inspection: settings.v.inspection || comp.active ? Math.round(Math.min(used ?? 0, 17000)) : undefined,
       start: moves.length ? this.startState : undefined,
       gyro: moves.length && this.gyroSamples.length >= 10 ? this.gyroSamples : undefined,
       splits: !moves.length && this.splits.length === 3 ? this.splits : undefined,
     });
+    comp.onSolve(this.last);
     this.splits = [];
     this.startState = undefined;
     this.gyroSamples = [];
@@ -328,7 +330,7 @@ class Timer {
       this.finish(t, [], this.inspectionPenalty);
       return;
     }
-    if (this.phase === 'scrambling' && settings.v.inspection) { this.startInspection(); return; }
+    if (this.phase === 'scrambling' && (settings.v.inspection || comp.active)) { this.startInspection(); return; }
     if (this.phase === 'scrambling' || this.phase === 'inspecting' || this.phase === 'ready') {
       const from = this.phase;
       this.phase = 'holding';
@@ -358,6 +360,7 @@ class Timer {
     this.inspectAt = 0;
     const prevBest = db.times.length ? Math.min(...db.times) : Infinity;
     this.last = await db.add({ date: Date.now(), time: Math.round(ms), penalty, scramble: this.scramble, smart: false, typed: true });
+    comp.onSolve(this.last);
     const t = eff(this.last);
     if (t !== Infinity && t < prevBest && db.times.length > 1) { sRecord(); toast.say(`Nuevo mejor tiempo: ${fmt(t)}`); }
     else sSolved();
@@ -376,6 +379,7 @@ class Timer {
   async removeLast() {
     if (!this.last) return;
     await db.remove(this.last.id);
+    comp.onRemove(this.last.id);
     this.last = null;
   }
 

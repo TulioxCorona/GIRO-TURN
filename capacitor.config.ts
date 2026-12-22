@@ -8,6 +8,7 @@ const config: CapacitorConfig = {
   android: { backgroundColor: '#1C2733' },
   plugins: {
     SystemBars: { insetsHandling: 'css', style: 'DARK', initialViewportFitValueHint: 'cover' },
+    LocalNotifications: { smallIcon: 'ic_stat_giro', iconColor: '#18B35A' },
   },
 };
 

@@ -14,11 +14,29 @@ import { fmt } from '../stats';
 import { toast } from '../toast.svelte';
 import { loadStore, saveStore } from '../library';
 
-const PICK_KEY = 'giro.pll.picked';
-function loadPicked(): string[] {
-  try { const a = JSON.parse(localStorage.getItem(PICK_KEY) || 'null'); if (Array.isArray(a) && a.length) return a.filter((x) => x in PLL_OPTIONS); } catch { /* nada */ }
-  return Object.keys(PLL_OPTIONS);
+import { OLL_OPTIONS } from './oll-options';
+import { OLL_NAMES } from '../cfop/cases';
+import { shown } from '../notation';
+import { isPurePll } from './core';
+
+/** Qué se entrena: PLL u OLL. */
+export interface TrainerCfg {
+  kind: 'pll' | 'oll';
+  title: string;                         // "Entrenador de PLL"
+  options: Record<string, string[]>;
+  storeKey: string; pickKey: string; lib: string;
+  label: (id: string) => string;         // "T-perm", "OLL 27"
+  sub: (id: string) => string;           // nombre extra ("Sune")
+  first: string;
 }
+export const PLL_CFG: TrainerCfg = {
+  kind: 'pll', title: 'Entrenador de PLL', options: PLL_OPTIONS, storeKey: 'giro.pll', pickKey: 'giro.pll.picked', lib: '333-pll-',
+  label: (id) => `${id}-perm`, sub: () => '', first: 'T',
+};
+export const OLL_CFG: TrainerCfg = {
+  kind: 'oll', title: 'Entrenador de OLL', options: OLL_OPTIONS, storeKey: 'giro.oll', pickKey: 'giro.oll.picked', lib: '333-oll-',
+  label: (id) => `OLL ${id}`, sub: (id) => OLL_NAMES[id] ?? '', first: '27',
+};
 
 export const PLL_IDS = Object.keys(PLL_OPTIONS);
 export type Mode = 'single' | 'chain';
@@ -29,10 +47,17 @@ export interface Rec { t: number; d: number; a: number }
 interface Store { fav: Record<string, number>; times: Record<string, Rec[]>; chain: Record<string, Rec[]> }
 // Las versiones anteriores guardaban solo números
 const fix = (m: Record<string, any[]>) => Object.fromEntries(Object.entries(m ?? {}).map(([k, v]) => [k, v.map((x: any) => (typeof x === 'number' ? { t: x, d: 0, a: 0 } : x))]));
-const KEY = 'giro.pll';
-function load(): Store {
-  try { const r = { fav: {}, times: {}, chain: {}, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; return { ...r, times: fix(r.times), chain: fix(r.chain) }; }
+function load(key: string): Store {
+  try { const r = { fav: {}, times: {}, chain: {}, ...JSON.parse(localStorage.getItem(key) || '{}') }; return { ...r, times: fix(r.times), chain: fix(r.chain) }; }
   catch { return { fav: {}, times: {}, chain: {} }; }
+}
+function loadPicked(cfg: TrainerCfg): string[] {
+  try { const a = JSON.parse(localStorage.getItem(cfg.pickKey) || 'null'); if (Array.isArray(a) && a.length) return a.filter((x) => x in cfg.options); } catch { /* nada */ }
+  return Object.keys(cfg.options);
+}
+/** Estado interno del cubo → escrito con tus caras (U = tu color de arriba). */
+export function toUserFrame(cubeState: string): string {
+  return canon(cubeState.split('').map((c) => shown(c)).join(''));
 }
 
 /** Estado escrito con tus colores (U = tu color de arriba) → estado interno del cubo. */
@@ -55,17 +80,25 @@ function simplify(moves: string[]): string[] {
   return out;
 }
 
-class PllTrainer {
+export class Trainer {
+  readonly ids: string[];
+  constructor(readonly cfg: TrainerCfg) {
+    this.ids = Object.keys(cfg.options);
+    this.picked = loadPicked(cfg);
+    this.list = this.ids.filter((id) => loadStore()[cfg.lib + id]?.s === 'learning');
+    this.store = load(cfg.storeKey);
+    this.caseId = cfg.first;
+  }
   mode = $state<Mode>('single');
   phase = $state<Phase>('idle');
   /** Casos elegidos para practicar. */
-  picked = $state<string[]>(loadPicked());
+  picked = $state<string[]>([]);
   /** Tu lista de casos por aprender (la misma marca "Aprendiendo" de la biblioteca). */
-  list = $state<string[]>(PLL_IDS.filter((id) => loadStore()[`333-pll-${id}`]?.s === 'learning'));
+  list = $state<string[]>([]);
   shuffle = $state(true);
-  store = $state<Store>(load());
+  store = $state<Store>({ fav: {}, times: {}, chain: {} });
 
-  caseId = $state('T');
+  caseId = $state('');
   /** Guía para armar el caso. */
   setup = $state<string[]>([]);
   setupAt = $state(0);       // giros ya hechos de la guía
@@ -96,7 +129,8 @@ class PllTrainer {
 
   // ---------- Algoritmo elegido ----------
   algIndex(id: string) { return this.store.fav[id] ?? 0; }
-  algOf(id: string) { return PLL_OPTIONS[id][this.algIndex(id)] ?? PLL_OPTIONS[id][0]; }
+  algOf(id: string) { const o = this.cfg.options[id]; return o[this.algIndex(id)] ?? o[0]; }
+  optionsOf(id: string) { return this.cfg.options[id]; }
   get alg() { return this.algOf(this.caseId); }
   setFav(id: string, i: number) {
     this.store.fav = { ...this.store.fav, [id]: i };
@@ -110,12 +144,12 @@ class PllTrainer {
 
   setPicked(ids: string[]) {
     this.picked = ids;
-    try { localStorage.setItem(PICK_KEY, JSON.stringify(ids)); } catch { /* sin espacio */ }
+    try { localStorage.setItem(this.cfg.pickKey, JSON.stringify(ids)); } catch { /* sin espacio */ }
   }
   inList(id: string) { return this.list.includes(id); }
   toggleList(id: string) {
     const st = loadStore();
-    const k = `333-pll-${id}`;
+    const k = this.cfg.lib + id;
     const on = !this.inList(id);
     st[k] = { ...st[k], s: on ? 'learning' : (st[k]?.s === 'learning' ? null : st[k]?.s ?? null) };
     saveStore(st);
@@ -123,12 +157,12 @@ class PllTrainer {
   }
   /** Ya me lo sé: sale de la lista y queda marcado en la biblioteca. */
   markKnown(id: string) {
-    const st = loadStore(); const k = `333-pll-${id}`;
+    const st = loadStore(); const k = this.cfg.lib + id;
     st[k] = { ...st[k], s: 'known' }; saveStore(st);
     this.list = this.list.filter((x) => x !== id);
   }
 
-  private save() { try { localStorage.setItem(KEY, JSON.stringify($state.snapshot(this.store))); } catch { /* sin espacio */ } }
+  private save() { try { localStorage.setItem(this.cfg.storeKey, JSON.stringify($state.snapshot(this.store))); } catch { /* sin espacio */ } }
   entriesOf(id: string, mode: Mode = this.mode): Rec[] { return (mode === 'single' ? this.store.times[id] : this.store.chain[id]) ?? []; }
   timesOf(id: string, mode: Mode = this.mode) { return this.entriesOf(id, mode).map((r) => r.t); }
   /** Borra un tiempo (por su posición en la lista de ese caso). */
@@ -156,7 +190,7 @@ class PllTrainer {
   // ---------- Sesión ----------
   start(id?: string) {
     this.stop();
-    if (!this.picked.length) this.picked = [...PLL_IDS];
+    if (!this.picked.length) this.picked = [...this.ids];
     this.queue = [];
     if (id) this.caseId = id; else this.caseId = this.nextId();
     this.running = true;
@@ -196,6 +230,12 @@ class PllTrainer {
       this.target = SOLVED;
       const alg = this.algOf(this.caseId);
       this.repsNeeded = orderOf(alg);
+      if (!this.repsNeeded) {
+        // Este algoritmo tarda demasiadas repeticiones en volver a resuelto: se practica uno por uno
+        toast.say('Este algoritmo no vuelve a resuelto repitiéndolo; lo practicas uno por uno');
+        this.mode = 'single';
+        return this.prepare();
+      }
       this.chainStates = [];
       let s = SOLVED;
       for (let k = 1; k <= this.repsNeeded; k++) { s = canon(applyAlg(s, alg)); this.chainStates.push(toCubeFrame(s)); }
@@ -219,11 +259,6 @@ class PllTrainer {
         }
       }
       if (!path) path = await movesBetween(from, want);
-      // En modo seguidos basta con quedar resuelto salvo un giro de U
-      if (this.mode === 'chain' && path.length) {
-        const last = parseMove(path[path.length - 1]);
-        if (last?.face === 'U') path = path.slice(0, -1);
-      }
       if (this.target !== want) return;  // cambió mientras calculaba
       this.setup = simplify(path);
     } catch {
@@ -235,7 +270,8 @@ class PllTrainer {
 
   private matchesTarget() {
     const c = cube.facelets;
-    if (this.mode === 'chain') return this.sameMaybeAuf(c, this.target);
+    // En seguidos el cubo debe quedar exacto: un giro de U de más cambia todas las repeticiones
+    if (this.mode === 'chain') return c === this.target;
     return c === this.target;
   }
 
@@ -318,6 +354,8 @@ class PllTrainer {
     }
     const u = aufTo(c);
     if (u !== null) this.finish(u);
+    // OLL: basta con que la cara de arriba quede toda de su color (aunque el PLL no quede resuelto)
+    else if (this.cfg.kind === 'oll' && isPurePll(toUserFrame(c))) this.finish('');
   }
 
   private sameMaybeAuf(a: string, b: string) {
@@ -387,4 +425,5 @@ class PllTrainer {
   again() { if (this.nextTimer) clearTimeout(this.nextTimer); void this.prepare(); }
 }
 
-export const pll = new PllTrainer();
+export const pll = new Trainer(PLL_CFG);
+export const oll = new Trainer(OLL_CFG);

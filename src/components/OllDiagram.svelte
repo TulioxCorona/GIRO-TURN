@@ -3,7 +3,10 @@
    * Dibujo de un caso de OLL visto desde arriba: 3×3 de la cara de arriba y una tira por
    * lado. `pattern`: 21 valores (9 de arriba y 3 de F, R, B, L) — true = color de arriba.
    */
+  import { toCubeFace } from '../lib/notation';
+  import { settings } from '../lib/settings.svelte';
   let { pattern, size = 44 }: { pattern: boolean[]; size?: number } = $props();
+  let topC = $derived((settings.v.top, `var(--c-${toCubeFace('U')})`));
   const c = 9, g = 1.2, edge = 3.2; // celda, separación, grosor de las tiras
   const o = edge + g;               // dónde empieza la cara de arriba
   const top = (i: number) => ({ x: o + (i % 3) * (c + g), y: o + Math.floor(i / 3) * (c + g) });
@@ -21,7 +24,7 @@
   ];
 </script>
 
-<svg viewBox="0 0 {W} {W}" width={size} height={size} aria-hidden="true">
+<svg viewBox="0 0 {W} {W}" width={size} height={size} aria-hidden="true" style="--top-c: {topC}">
   {#each pattern.slice(0, 9) as on, i}
     {@const p = top(i)}
     <rect x={p.x} y={p.y} width={c} height={c} rx="1.6" class:on />
@@ -36,5 +39,5 @@
 
 <style>
   rect { fill: var(--panel-2); }
-  rect.on { fill: var(--c-D); }
+  rect.on { fill: var(--top-c); }
 </style>

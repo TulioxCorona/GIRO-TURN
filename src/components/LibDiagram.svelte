@@ -2,6 +2,9 @@
   import OllDiagram from './OllDiagram.svelte';
   import { ollOf, arrowsOf } from '../lib/diagrams';
   import type { Diagram } from '../lib/library';
+  import { toCubeFace } from '../lib/notation';
+  import { settings } from '../lib/settings.svelte';
+  let topC = $derived((settings.v.top, `var(--c-${toCubeFace('U')})`));
 
   let { d, size = 64 }: { d: Diagram; size?: number } = $props();
 
@@ -77,7 +80,7 @@
 {:else if d.kind === 'pll' || d.kind === 'grid'}
   {@const n = d.kind === 'pll' ? 3 : d.n}
   {@const g = gridGeom(n)}
-  <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden="true">
+  <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden="true" style="--top-c: {topC}">
     {#each g.cells as i}
       {@const p = g.at(i)}
       <rect x={p.x} y={p.y} width={p.c} height={p.c} rx={n > 4 ? 1.5 : 3}
@@ -93,7 +96,7 @@
     {/each}
   </svg>
 {:else if d.kind === 'oll2' && o2}
-  <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden="true">
+  <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden="true" style="--top-c: {topC}">
     {#each [0, 2, 6, 8] as i, k}
       <rect x={16 + (k % 2) * 35} y={16 + Math.floor(k / 2) * 35} width="33" height="33" rx="4" class={o2[i] ? 'on' : 'top'} />
     {/each}
@@ -109,7 +112,7 @@
     {/each}
   </svg>
 {:else if d.kind === 'pbl' && pbl}
-  <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden="true">
+  <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden="true" style="--top-c: {topC}">
     {#each [{ y: 0, arr: pbl.top, label: 'Arriba' }, { y: 52, arr: pbl.bottom, label: 'Abajo' }] as layer}
       {#each [0, 1, 2, 3] as k}
         <rect x={22 + (k % 2) * 28} y={layer.y + 4 + Math.floor(k / 2) * 22} width="26" height="20" rx="3" class="top" />
@@ -127,7 +130,7 @@
     {/each}
   </svg>
 {:else if d.kind === 'pyra'}
-  <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden="true">
+  <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden="true" style="--top-c: {topC}">
     {#each tri as t, i}
       <polygon points={t.pts} class={d.mark.includes(i) ? 'mark' : 'top'} />
     {/each}
@@ -137,7 +140,7 @@
     {/each}
   </svg>
 {:else if d.kind === 'minx'}
-  <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden="true">
+  <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden="true" style="--top-c: {topC}">
     <polygon points={minx.outline} class="base" />
     <polygon points={minx.center} class={d.mark.includes('center') ? 'on' : 'top'} />
     {#each minx.edges as e}<polygon points={e} class={d.mark.includes('edges') ? (d.cycle === 'edges' ? 'mark' : 'on') : 'top'} />{/each}
@@ -156,7 +159,7 @@
   svg { display: block; flex: 0 0 auto; }
   .top { fill: var(--panel-2); }
   .base { fill: var(--line); }
-  .on { fill: var(--c-D); }
+  .on { fill: var(--top-c, var(--c-D)); }
   .mark { fill: var(--ph-cross); }
   .flip { fill: var(--ph-f2l); }
   polygon.top, polygon.on, polygon.mark { stroke: var(--panel); stroke-width: 1.2; stroke-linejoin: round; }

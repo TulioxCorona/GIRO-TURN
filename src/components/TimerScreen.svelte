@@ -9,6 +9,10 @@
   import ScrambleNet from './ScrambleNet.svelte';
   import { share } from '../lib/sharecard';
   import { liverec } from '../lib/liverec.svelte';
+  import { comp } from '../lib/comp.svelte';
+  import CompResult from './CompResult.svelte';
+  let compOpen = $state(false);
+  $effect(() => { if (comp.result) compOpen = true; });
   // Grabación en vivo: sigue la fase del cronómetro y se cierra con la resolución guardada.
   $effect(() => { liverec.sync(timer.phase, timer.smart); });
   let lastId = '';
@@ -64,7 +68,7 @@
     if (p === 'holding') return 'Sigue presionando…';
     if (p === 'armed') return 'Suelta para empezar';
     if (p === 'solving') return settings.v.splits && db.puzzle === '333' && timer.splits.length < 3 ? `Toca al terminar ${SPLIT_NAMES[timer.splits.length]}` : 'Toca para detener';
-    return settings.v.inspection ? 'Toca para empezar la inspección' : 'Mantén presionado y suelta para empezar';
+    return settings.v.inspection || comp.active ? 'Toca para empezar la inspección' : 'Mantén presionado y suelta para empezar';
   });
 
   let lastInfo = $derived.by(() => {
@@ -104,6 +108,10 @@
         <b>{puzzleName(db.puzzle)}</b>{#if sessionName && sessionName !== puzzleName(db.puzzle)}<span>{sessionName}</span>{/if}
         <svg viewBox="0 0 24 24" width="16" height="16"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
+      <button class="pzbtn typeb" class:compon={comp.active} onclick={() => (comp.active ? comp.cancel() : comp.history.length && !comp.result ? (compOpen = true) : comp.start())} aria-label={comp.active ? 'Cancelar ronda oficial' : 'Ronda oficial'}>
+        <svg viewBox="0 0 24 24" width="17" height="17"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        {comp.active ? 'Cancelar' : 'Ronda'}
+      </button>
       {#if !timer.smart}
         <button class="pzbtn typeb" onclick={() => (typeOpen = true)} aria-label="Escribir un tiempo">
           <svg viewBox="0 0 24 24" width="17" height="17"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
@@ -111,6 +119,7 @@
         </button>
       {/if}
     </div>
+    {#if comp.active}<p class="compbar">Ronda oficial: intento {comp.attempt} de 5</p>{/if}
     <div class="top"><ScrambleGuide /></div>
     {#if !timer.smart && db.puzzle === '333' && settings.v.showNet && timer.scramble && !active}
       <div class="net"><ScrambleNet scramble={timer.scramble} size={11} /></div>
@@ -176,6 +185,7 @@
   </div>
 </div>
 <SessionSheet open={sessionsOpen} onclose={() => (sessionsOpen = false)} />
+<CompResult open={compOpen} onclose={() => { compOpen = false; comp.result = null; }} />
 <TypeTimeSheet open={typeOpen} onclose={() => (typeOpen = false)} />
 
 <style>
@@ -184,6 +194,8 @@
   .pzrow.hide { opacity: 0; pointer-events: none; }
   .pzbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px 0 14px; border-radius: 999px; background: var(--panel); font-size: 14px; color: var(--ink-2); }
   .pzbtn b { color: var(--ink); font-weight: 700; }
+  .compon { background: var(--c-D) !important; color: #1a1405 !important; }
+  .compbar { text-align: center; font-weight: 700; font-size: 14px; color: var(--c-D); margin: 0 0 4px; }
   .pzrow { gap: 8px; }
   .typeb { padding: 0 14px 0 12px; }
   .net { display: flex; justify-content: center; margin: 4px 0 -4px; transition: opacity .2s; }

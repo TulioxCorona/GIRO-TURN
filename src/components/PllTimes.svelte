@@ -1,28 +1,27 @@
 <script lang="ts">
   import Sheet from './Sheet.svelte';
   import LibDiagram from './LibDiagram.svelte';
-  import { pll, PLL_IDS, type Mode } from '../lib/pll/trainer.svelte';
-  import { PLL_OPTIONS } from '../lib/pll/options';
+  import type { Trainer, Mode } from '../lib/pll/trainer.svelte';
   import { fmt } from '../lib/stats';
   import { exportPllCsv } from '../lib/backup';
   import { toast } from '../lib/toast.svelte';
   import { sTap } from '../lib/sound';
 
   /** Tus tiempos del entrenador: por caso o todos, para ver, borrar o exportar. */
-  let { open, onclose }: { open: boolean; onclose: () => void } = $props();
+  let { open, onclose, t }: { open: boolean; onclose: () => void; t: Trainer } = $props();
 
-  let mode = $state<Mode>(pll.mode);
-  let caseId = $state<string | null>(pll.caseId);
+  let mode = $state<Mode>(t.mode);
+  let caseId = $state<string | null>(t.caseId);
   let confirmClear = $state(false);
-  $effect(() => { if (open) { mode = pll.mode; caseId = pll.caseId; confirmClear = false; } });
+  $effect(() => { if (open) { mode = t.mode; caseId = t.caseId; confirmClear = false; } });
 
-  const avg = (t: number[]) => (t.length ? t.reduce((a, b) => a + b, 0) / t.length : null);
-  let summary = $derived(PLL_IDS.map((id) => {
-    const t = pll.timesOf(id, mode);
-    return { id, n: t.length, best: t.length ? Math.min(...t) : null, avg: avg(t.slice(-12)) };
+  const avg = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : null);
+  let summary = $derived(t.ids.map((id) => {
+    const ts = t.timesOf(id, mode);
+    return { id, n: ts.length, best: ts.length ? Math.min(...ts) : null, avg: avg(ts.slice(-12)) };
   }).filter((r) => r.n));
   // Los más recientes primero, recordando su posición real para poder borrarlos
-  let rows = $derived(caseId ? pll.entriesOf(caseId, mode).map((r, i) => ({ ...r, i })).reverse() : []);
+  let rows = $derived(caseId ? t.entriesOf(caseId, mode).map((r, i) => ({ ...r, i })).reverse() : []);
   let best = $derived(rows.length ? Math.min(...rows.map((r) => r.t)) : null);
 
   const when = (d: number) => {
@@ -32,22 +31,22 @@
     return `${day}, ${x.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}`;
   };
 
-  function del(i: number) { if (caseId) { pll.removeTime(caseId, mode, i); sTap(); } }
+  function del(i: number) { if (caseId) { t.removeTime(caseId, mode, i); sTap(); } }
   function clear() {
     if (!confirmClear) { confirmClear = true; return; }
-    pll.clearTimes(caseId, mode); confirmClear = false; sTap();
+    t.clearTimes(caseId, mode); confirmClear = false; sTap();
     toast.say(caseId ? `Se borraron los tiempos de ${caseId}` : 'Se borraron todos los tiempos');
   }
   async function exportAll() {
     const out: { caso: string; modo: string; t: number; d: number; alg: string }[] = [];
-    for (const m of ['single', 'chain'] as Mode[]) for (const id of PLL_IDS) for (const r of pll.entriesOf(id, m))
-      out.push({ caso: id, modo: m === 'single' ? 'Uno por uno' : 'Seguidos', t: r.t, d: r.d, alg: PLL_OPTIONS[id][r.a] ?? PLL_OPTIONS[id][0] });
+    for (const m of ['single', 'chain'] as Mode[]) for (const id of t.ids) for (const r of t.entriesOf(id, m))
+      out.push({ caso: id, modo: m === 'single' ? 'Uno por uno' : 'Seguidos', t: r.t, d: r.d, alg: t.optionsOf(id)[r.a] ?? t.optionsOf(id)[0] });
     if (!out.length) { toast.say('Aún no hay tiempos para exportar'); return; }
     try { await exportPllCsv(out); } catch { toast.say('No se pudo exportar'); }
   }
 </script>
 
-<Sheet {open} {onclose} title="Mis tiempos de PLL">
+<Sheet {open} {onclose} title={t.cfg.kind === 'pll' ? 'Mis tiempos de PLL' : 'Mis tiempos de OLL'}>
   <div class="seg" role="group" aria-label="Modo">
     <button class:on={mode === 'single'} onclick={() => { mode = 'single'; confirmClear = false; }}>Uno por uno</button>
     <button class:on={mode === 'chain'} onclick={() => { mode = 'chain'; confirmClear = false; }}>Seguidos</button>
@@ -61,8 +60,8 @@
       <span class="num">{rows.length ? `${rows.length} ${rows.length === 1 ? 'tiempo' : 'tiempos'}` : ''}</span>
     </div>
     <div class="caseHead">
-      <LibDiagram d={{ kind: 'pll', alg: pll.algOf(caseId) }} size={46} />
-      <div><b class="display">{caseId}-perm</b><small class="num">{best != null ? `Mejor ${fmt(best)}   Promedio ${fmt(avg(rows.slice(0, 12).map((r) => r.t)) ?? 0)}` : 'Sin tiempos todavía'}</small></div>
+      <LibDiagram d={{ kind: t.cfg.kind, alg: t.algOf(caseId) }} size={46} />
+      <div><b class="display">{t.cfg.label(caseId)}</b><small class="num">{best != null ? `Mejor ${fmt(best)}   Promedio ${fmt(avg(rows.slice(0, 12).map((r) => r.t)) ?? 0)}` : 'Sin tiempos todavía'}</small></div>
     </div>
     {#if !rows.length}
       <p class="empty">Aún no tienes tiempos de {caseId} en este modo.</p>
@@ -71,7 +70,7 @@
         {#each rows as r (r.i + '-' + r.d)}
           <li class:best={r.t === best}>
             <b class="num">{fmt(r.t)}</b>
-            <span><small>{when(r.d)}</small>{#if PLL_OPTIONS[caseId].length > 1}<small class="alg">Algoritmo {r.a + 1}</small>{/if}</span>
+            <span><small>{when(r.d)}</small>{#if t.optionsOf(caseId).length > 1}<small class="alg">Algoritmo {r.a + 1}</small>{/if}</span>
             <button onclick={() => del(r.i)} aria-label="Borrar {fmt(r.t)}">
               <svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" /></svg>
             </button>
@@ -87,7 +86,7 @@
         <span class="th">Caso</span><span class="th">Tiempos</span><span class="th">Mejor</span><span class="th">Promedio</span>
         {#each summary as r}
           <button class="tr" onclick={() => (caseId = r.id)}>
-            <b>{r.id}</b><span class="num">{r.n}</span><span class="num">{fmt(r.best ?? 0)}</span><span class="num">{fmt(r.avg ?? 0)}</span>
+            <b>{t.cfg.kind === 'oll' ? `OLL ${r.id}` : r.id}</b><span class="num">{r.n}</span><span class="num">{fmt(r.best ?? 0)}</span><span class="num">{fmt(r.avg ?? 0)}</span>
           </button>
         {/each}
       </div>

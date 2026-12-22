@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { reschedule } from './lib/reminder';
+  // Cada resolución nueva reprograma el recordatorio (si hoy ya cumpliste la meta, se quita el de hoy)
+  $effect(() => { db.todayCount; reschedule(); });
   import { onMount } from 'svelte';
   import CubeView from './components/CubeView.svelte';
   import MoveTicker from './components/MoveTicker.svelte';
@@ -77,7 +80,7 @@
     const click = (e: Event) => { if ((e.target as HTMLElement).closest('.btn, .tool, .pen button, .play, .speed')) sTap(); };
     document.addEventListener('click', click);
     cube.demoSource = () => (timer.phase === 'scrambling' ? timer.scramble : '');
-    db.load().then(() => timer.init());
+    db.load().then(() => { timer.init(); reschedule(); });
     cube.autoConnect();
     // Botón atrás de Android: primero cierra lo que esté abierto.
     const sub = CapApp.addListener('backButton', () => {
@@ -87,7 +90,7 @@
       else if (tab !== 'inicio') tab = 'inicio';
       else CapApp.minimizeApp();
     });
-    const res = CapApp.addListener('resume', () => cube.autoConnect());
+    const res = CapApp.addListener('resume', () => { cube.autoConnect(); reschedule(); });
     return () => { sub.then((h) => h.remove()); res.then((h) => h.remove()); };
   });
 </script>

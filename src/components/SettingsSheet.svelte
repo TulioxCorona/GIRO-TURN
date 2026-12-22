@@ -26,7 +26,15 @@
   }
   import { db } from '../lib/db.svelte';
   import { exportCsv, exportBackup, readBackup } from '../lib/backup';
-  import { pll } from '../lib/pll/trainer.svelte';
+  import { pll, oll } from '../lib/pll/trainer.svelte';
+  import { askPermission, reschedule } from '../lib/reminder';
+  import { toast } from '../lib/toast.svelte';
+  const say = (m: string) => toast.say(m);
+  async function toggleRemind(on: boolean) {
+    if (on && !(await askPermission())) { settings.v.remind = false; settings.save(); say('Activa las notificaciones de Giro en los ajustes del teléfono'); return; }
+    settings.v.remind = on; settings.save(); reschedule();
+    if (on) say(`Te avisaré a las ${settings.v.remindAt} si no llegas a tu meta`);
+  }
 
   let { open, onclose, onmessage }: { open: boolean; onclose: () => void; onmessage: (t: string) => void } = $props();
   let file: HTMLInputElement;
@@ -65,6 +73,7 @@
       const data = await readBackup(f);
       const n = await db.importAll(data);
       if (data?.pll) pll.importData(data.pll);
+      if (data?.oll) oll.importData(data.oll);
       if (data?.library) { try { const cur = JSON.parse(localStorage.getItem('giro.library') || '{}'); localStorage.setItem('giro.library', JSON.stringify({ ...data.library, ...cur })); } catch { /* nada */ } }
       return n === 1 ? 'Se agregó 1 resolución' : `Se agregaron ${n} resoluciones`;
     });
@@ -128,9 +137,22 @@
 
   <h3>Meta diaria</h3>
   <div class="goal">
-    <button class="step" aria-label="Menos" onclick={() => { settings.v.dailyGoal = Math.max(5, settings.v.dailyGoal - 5); settings.save(); sTap(); }}>−</button>
+    <button class="step" aria-label="Menos" onclick={() => { reschedule(); settings.v.dailyGoal = Math.max(5, settings.v.dailyGoal - 5); settings.save(); sTap(); }}>−</button>
     <b class="num">{settings.v.dailyGoal}<small>&nbsp;resoluciones por día</small></b>
-    <button class="step" aria-label="Más" onclick={() => { settings.v.dailyGoal = Math.min(200, settings.v.dailyGoal + 5); settings.save(); sTap(); }}>+</button>
+    <button class="step" aria-label="Más" onclick={() => { reschedule(); settings.v.dailyGoal = Math.min(200, settings.v.dailyGoal + 5); settings.save(); sTap(); }}>+</button>
+  </div>
+
+    <div class="remind">
+    <label class="recsnd">
+      <span><b>Recordatorio diario</b><small>Solo te avisa los días que no llegas a tu meta.</small></span>
+      <input type="checkbox" checked={settings.v.remind} onchange={(e) => toggleRemind(e.currentTarget.checked)} />
+    </label>
+    {#if settings.v.remind}
+      <label class="when">
+        <span>Hora del aviso</span>
+        <input type="time" value={settings.v.remindAt} onchange={(e) => { settings.v.remindAt = e.currentTarget.value || '19:00'; settings.save(); reschedule(); }} />
+      </label>
+    {/if}
   </div>
 
   <h3>Opciones</h3>
@@ -163,6 +185,8 @@
   .recsnd { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0 14px; }
   .recsnd span { display: flex; flex-direction: column; gap: 2px; }
   .recsnd small { color: var(--ink-2); font-size: 13px; }
+  .when { display: flex; align-items: center; justify-content: space-between; padding: 0 0 14px; font-size: 15px; }
+  .when input { min-height: 42px; padding: 0 12px; border-radius: var(--r-m); background: var(--panel-2); color: var(--ink); font: inherit; font-weight: 650; border: 0; color-scheme: dark; }
   .recsnd input { width: 22px; height: 22px; accent-color: var(--ok); }
   .holds button.on { background: var(--ink); color: var(--mat-deep); }
   ul { list-style: none; }
