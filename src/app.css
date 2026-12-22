@@ -68,6 +68,22 @@ body {
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--c-B); outline-offset: 3px; }
 
+/* Botones: un ligero hundido al presionar */
+:where(button) { transition: transform .12s ease-out, background-color .18s ease, color .18s ease, opacity .18s ease; }
+:where(button):active:not(:disabled) { transform: scale(.97); }
+
+/* Resaltado que se desliza entre opciones (src/lib/glide.ts) */
+.has-glide > :not(.glide) { position: relative; z-index: 1; }
+.has-glide > .glide {
+  position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none;
+  transition: transform .3s cubic-bezier(.3, .9, .3, 1), width .3s cubic-bezier(.3, .9, .3, 1), height .3s ease, opacity .2s;
+}
+.glide-pill { border-radius: 999px; background: var(--glide-bg, var(--ink)); }
+.glide-soft { border-radius: var(--r-m); background: var(--glide-bg, var(--panel-2)); }
+.glide-line { top: auto !important; bottom: 0; height: 2.5px; border-radius: 2px; background: var(--ink); }
+/* Con el resaltado deslizante, el botón activo ya no pinta su propio fondo ni subrayado */
+.has-glide > .on, .has-glide > [aria-current="true"], .has-glide > [aria-selected="true"], .has-glide > [aria-pressed="true"] { background: transparent !important; border-bottom-color: transparent !important; }
+
 /* Títulos con el ancho expandido de Archivo: la voz de la app */
 .display {
   font-stretch: 125%;

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { fly } from 'svelte/transition';
+  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  import { glide } from '../lib/glide';
   import { onMount } from 'svelte';
   import CubeView from './CubeView.svelte';
   import LibDiagram from './LibDiagram.svelte';
@@ -84,13 +87,13 @@
   }
 </script>
 
-<div class="trainer">
+<div class="trainer" in:fly|global={{ x: 60, duration: still ? 0 : 280, easing: (t) => 1 - Math.pow(1 - t, 3) }} out:fly|global={{ x: 60, duration: still ? 0 : 200 }}>
   <header>
     <button class="x" onclick={onclose} aria-label="Cerrar entrenador">
       <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
     </button>
     <h2>{t.cfg.title}</h2>
-    <div class="seg" role="group" aria-label="Modo">
+    <div class="seg" role="group" aria-label="Modo" use:glide>
       <button class:on={t.mode === 'single'} onclick={() => setMode('single')}>Uno por uno</button>
       <button class:on={t.mode === 'chain'} onclick={() => setMode('chain')}>Seguidos</button>
     </div>

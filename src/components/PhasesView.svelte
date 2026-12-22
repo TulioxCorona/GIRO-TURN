@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { glide } from '../lib/glide';
   import PhaseBar from './PhaseBar.svelte';
   import OllDiagram from './OllDiagram.svelte';
   import { db } from '../lib/db.svelte';
@@ -89,7 +90,7 @@
     <p class="sub">Resuelve con tu cubo conectado usando CFOP: cada resolución se divide sola en cruz, F2L, OLL y PLL.</p>
   </div>
 {:else}
-  <div class="seg" role="radiogroup" aria-label="Cuántas resoluciones">
+  <div class="seg" role="radiogroup" aria-label="Cuántas resoluciones" use:glide={{ kind: 'soft' }}>
     {#each RANGES as r}
       <button role="radio" aria-checked={range === r.n} class:on={range === r.n} onclick={() => (range = r.n)}>{r.t}</button>
     {/each}

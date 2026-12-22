@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { fly } from 'svelte/transition';
+  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  import { glide } from '../lib/glide';
   import { onMount } from 'svelte';
   import { Cube3D } from '../lib/cube3d';
   import { currentView } from '../lib/view';
@@ -108,7 +111,7 @@
   let avgOk = $derived((() => { const r = results.filter((x) => x.ok); return r.length ? r.reduce((a, x) => a + x.ms, 0) / r.length : 0; })());
 </script>
 
-<div class="game">
+<div class="game" in:fly|global={{ x: 60, duration: still ? 0 : 280, easing: (t) => 1 - Math.pow(1 - t, 3) }} out:fly|global={{ x: 60, duration: still ? 0 : 200 }}>
   <header>
     <button class="x" onclick={onclose} aria-label="Cerrar">
       <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
@@ -125,7 +128,7 @@
   {#if phase === 'intro'}
     <section class="intro">
       <p>Verás un caso en 3D desde un lado al azar. Elige cuál es lo más rápido que puedas. Son {ROUND} por ronda, y los que más fallas salen más seguido.</p>
-      <div class="seg" role="group" aria-label="Qué casos">
+      <div class="seg" role="group" aria-label="Qué casos" use:glide>
         <button class:on={pool === 'all'} onclick={() => (pool = 'all')}>Todos ({t.ids.length})</button>
         <button class:on={pool === 'list'} disabled={t.list.length < 2} onclick={() => (pool = 'list')}>Mi lista ({t.list.length})</button>
       </div>

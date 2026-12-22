@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { glide } from '../lib/glide';
   import TimesChart from './TimesChart.svelte';
   import SolveSheet from './SolveSheet.svelte';
   import SessionSheet from './SessionSheet.svelte';
@@ -34,7 +35,7 @@
     <svg viewBox="0 0 24 24" width="20" height="20"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </button>
 
-  <div class="views" role="tablist">
+  <div class="views" role="tablist" use:glide={{ kind: 'line' }}>
     {#each VIEWS as v}
       <button role="tab" aria-selected={view === v.id} class:on={view === v.id} onclick={() => go(v.id)}>{v.t}</button>
     {/each}

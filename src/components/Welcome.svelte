@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { fade } from 'svelte/transition';
   /** Bienvenida de la primera vez: dos caminos, con cubo GAN o solo con el cronómetro. */
   let { onpick }: { onpick: (withCube: boolean) => void } = $props();
   const COLORS = ['U', 'R', 'F', 'D', 'L', 'B', 'F', 'U', 'R'];
 </script>
 
-<div class="wel">
+<div class="wel" out:fade|global={{ duration: 260 }}>
   <div class="logo" aria-hidden="true">
     {#each COLORS as c, i}<span style="--c: var(--c-{c}); --d: {120 + i * 55}ms"></span>{/each}
   </div>

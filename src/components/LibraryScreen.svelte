@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { glide } from '../lib/glide';
   import LibDiagram from './LibDiagram.svelte';
   import CasePlayer from './CasePlayer.svelte';
   import Sheet from './Sheet.svelte';
@@ -47,7 +48,7 @@
 
 <div class="screen">
   {#if sections.length > 1}
-    <div class="secs">
+    <div class="secs" use:glide={{ kind: 'line' }}>
       {#each sections as s}
         <button class:on={section?.id === s.id} onclick={() => { sectionId = s.id; sTap(); }}>{s.name}</button>
       {/each}

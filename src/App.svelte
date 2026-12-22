@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { glide } from './lib/glide';
   import { reschedule } from './lib/reminder';
   // Cada resolución nueva reprograma el recordatorio (si hoy ya cumpliste la meta, se quita el de hoy)
   $effect(() => { db.todayCount; reschedule(); });
@@ -27,7 +28,10 @@
   import { sTab, sTap, sConnected } from './lib/sound';
 
   applyTheme(settings.v.theme);
-  function go(t: Tab) { if (tab !== t) sTab(); tab = t; }
+  // La pantalla entra desde el lado hacia el que cambias de pestaña
+  const ORDER: Tab[] = ['inicio', 'cubo', 'timer', 'stats', 'algs'];
+  let dir = $state(1);
+  function go(t: Tab) { if (tab !== t) { sTab(); dir = ORDER.indexOf(t) >= ORDER.indexOf(tab) ? 1 : -1; } tab = t; }
 
   // Sonido al quedar conectado
   let prevStatus = cube.status;
@@ -95,7 +99,7 @@
   });
 </script>
 
-<div class="app">
+<div class="app" style="--dir: {dir}">
   <header>
     <button class="who" onclick={() => live && (detailsOpen = true)} disabled={!live}>
       <span class="dot" data-s={cube.status}></span>
@@ -167,7 +171,7 @@
   {#if tab === 'stats'}<section class="pane"><StatsScreen /></section>{/if}
   {#if tab === 'algs'}<section class="pane"><LibraryScreen /></section>{/if}
 
-  <nav class="tabs">
+  <nav class="tabs" use:glide={{ kind: 'soft' }}>
     <button class:on={tab === 'inicio'} onclick={() => go('inicio')} aria-current={tab === 'inicio'}>
       <svg viewBox="0 0 24 24"><path d="M4 10.5L12 4l8 6.5V20h-5.5v-6h-5v6H4z" /></svg>
       <span>Inicio</span>
@@ -223,8 +227,8 @@
   .dot[data-s='reconnecting'], .dot[data-s='connecting'] { background: var(--warn); animation: blink 1s ease-in-out infinite; }
   @keyframes blink { 50% { opacity: .3; } }
 
-  .pane { position: relative; grid-row: 2; grid-column: 1; min-height: 0; overflow: hidden; animation: pane .22s ease-out; }
-  @keyframes pane { from { opacity: 0; transform: translateY(6px); } }
+  .pane { position: relative; grid-row: 2; grid-column: 1; min-height: 0; overflow: hidden; animation: pane .26s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes pane { from { opacity: 0; transform: translateX(calc(var(--dir, 1) * 22px)); } }
   @media (prefers-reduced-motion: reduce) { .pane { animation: none; } }
   .pane.hidden { animation: none; }
   .pane.cubo { display: grid; grid-template-rows: minmax(0, 1fr) auto; }

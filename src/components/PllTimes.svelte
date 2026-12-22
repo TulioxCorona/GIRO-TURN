@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { glide } from '../lib/glide';
   import Sheet from './Sheet.svelte';
   import LibDiagram from './LibDiagram.svelte';
   import type { Trainer, Mode } from '../lib/pll/trainer.svelte';
@@ -47,7 +48,7 @@
 </script>
 
 <Sheet {open} {onclose} title={t.cfg.kind === 'pll' ? 'Mis tiempos de PLL' : 'Mis tiempos de OLL'}>
-  <div class="seg" role="group" aria-label="Modo">
+  <div class="seg" role="group" aria-label="Modo" use:glide>
     <button class:on={mode === 'single'} onclick={() => { mode = 'single'; confirmClear = false; }}>Uno por uno</button>
     <button class:on={mode === 'chain'} onclick={() => { mode = 'chain'; confirmClear = false; }}>Seguidos</button>
   </div>
