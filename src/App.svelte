@@ -23,6 +23,8 @@
   import { KeepAwake } from '@capacitor-community/keep-awake';
   import { isNative } from './lib/ble';
   import { toast } from './lib/toast.svelte';
+  import { intent } from './lib/intent.svelte';
+  import { untrack } from 'svelte';
   import { getView } from './lib/view';
   import { applyTheme } from './lib/theme';
   import { sTab, sTap, sConnected } from './lib/sound';
@@ -32,6 +34,9 @@
   const ORDER: Tab[] = ['inicio', 'cubo', 'timer', 'stats', 'algs'];
   let dir = $state(1);
   function go(t: Tab) { if (tab !== t) { sTab(); dir = ORDER.indexOf(t) >= ORDER.indexOf(tab) ? 1 : -1; } tab = t; }
+
+  // Un consejo pidió abrir una herramienta: se cambia a su pestaña y ella la abre
+  $effect(() => { const p = intent.pending; if (p) untrack(() => go(p.tool === 'phases' ? 'stats' : 'algs')); });
 
   // Sonido al quedar conectado
   let prevStatus = cube.status;

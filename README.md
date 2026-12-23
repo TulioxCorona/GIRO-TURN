@@ -4,7 +4,7 @@ App de Android para cronometrar el cubo de Rubik, hecha para el cubo inteligente
 
 ## Descargar
 
-**[Descargar Giro 0.32 (APK)](https://github.com/TulioxCorona/giro-turn/raw/main/descargas/Giro.apk)**
+**[Descargar Giro 0.33 (APK)](https://github.com/TulioxCorona/giro-turn/raw/main/descargas/Giro.apk)**
 
 1. Abre el enlace desde tu teléfono Android (Android 8 o superior).
 2. Abre el archivo descargado. Si Android lo pide, permite que tu navegador instale apps desconocidas.
@@ -12,7 +12,7 @@ App de Android para cronometrar el cubo de Rubik, hecha para el cubo inteligente
 
 - Conexión por Bluetooth con cubos GAN, cubo en 3D con giroscopio y mezcla guiada con flechas.
 - Cronómetro con inspección, también sin cubo inteligente (fases con toques, dibujo de la mezcla, tiempos escritos a mano).
-- Estadísticas: promedios, análisis por fases (cruz, F2L, OLL, PLL), progreso, meta diaria y racha.
+- Estadísticas: promedios, análisis por fases (cruz, F2L, OLL, PLL) con consejos, progreso, meta diaria y racha.
 - Biblioteca de algoritmos del 3x3 (principiante, OLL y PLL) con animación.
 - Entrenadores de OLL y PLL con el cubo (armado guiado, varios algoritmos, modo seguidos), juego para reconocer casos, práctica de cruz con solución óptima y ronda oficial (Ao5).
 - Recordatorio diario opcional.

@@ -13,6 +13,7 @@ import { shown } from './notation';
 import { scheduleClick, makeNoise } from './sound';
 import { deliverBlob } from './backup';
 import { toast } from './toast.svelte';
+import { countTurns } from './resolve';
 
 const W = 720, H = 1080, FPS = 30, CUBE = 720;
 const MAX_MS = 5 * 60_000;     // nunca más de 5 minutos
@@ -160,7 +161,7 @@ class LiveRecorder {
     const k = take.moves.length;
     ctx.font = "600 30px 'Archivo Variable', sans-serif";
     ctx.fillStyle = '#9AABBD';
-    ctx.fillText(small || `${k} giros`, W / 2, 200);
+    ctx.fillText(small || `${countTurns(take.moves.map(([m]) => m))} giros`, W / 2, 200);
     // Últimos giros
     const recent = take.moves.slice(Math.max(0, k - 8)).map(([m]) => m);
     const tw = 72, gap = 10;

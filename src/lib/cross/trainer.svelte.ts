@@ -125,6 +125,8 @@ class CrossTrainer {
   }
 
   private check() {
+    // El cubo confirmó su estado: si la cruz ya estaba (se perdió algún giro), se cierra aquí
+    if (this.phase === 'solving' && this.live) { this.afterMove(); return; }
     if (this.phase === 'setup' && cube.facelets === this.target) {
       this.phase = 'inspect'; this.inspectAt = performance.now(); this.said = 0; sTap();
     }

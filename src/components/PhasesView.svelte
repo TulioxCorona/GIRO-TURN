@@ -3,29 +3,33 @@
   import PhaseBar from './PhaseBar.svelte';
   import OllDiagram from './OllDiagram.svelte';
   import { db } from '../lib/db.svelte';
-  import { analyze, TYPICAL_SHARE, type Analysis, type PhaseId } from '../lib/cfop/analysis';
+  import { analyze, type Analysis, type PhaseId } from '../lib/cfop/analysis';
   import { OLL_NAMES, OLL_ALGS, withTop, ollPattern } from '../lib/cfop/cases';
   import { applyAlg, invertAlg } from '../lib/cfop/engine';
   import { SOLVED } from '../lib/cube-state';
   import { fmt } from '../lib/stats';
+  import { tipsFor, MIN_SOLVES } from '../lib/coach';
+  import TipCard from './TipCard.svelte';
 
   let { onopen }: { onopen: (id: string) => void } = $props();
 
   const RANGES = [{ n: 12, t: 'Últimas 12' }, { n: 50, t: 'Últimas 50' }, { n: 0, t: 'Todas' }];
   let range = $state(12);
 
-  /** Resoluciones con el cubo que se pudieron dividir en fases, de la más nueva a la más vieja. */
+  /** Resoluciones que se pudieron dividir en fases, de la más nueva a la más vieja. */
   let analyzed = $derived.by(() => {
     const out: { id: string; a: Analysis }[] = [];
     for (let i = db.solves.length - 1; i >= 0; i--) {
       const s = db.solves[i];
-      if (!s.smart) continue;
+      if (s.penalty === 'dnf') continue;
       const a = analyze(s);
-      if (a) out.push({ id: s.id, a });
+      if (a && a.quality !== 'approx') out.push({ id: s.id, a });
       if (range && out.length >= range) break;
     }
     return out;
   });
+  let measured = $derived(analyzed.filter((x) => x.a.quality !== 'manual'));
+  let tips = $derived(tipsFor(analyzed.map((x) => x.a)));
 
   let maxTotal = $derived(Math.max(1, ...analyzed.slice(0, 30).map((x) => x.a.total)));
   const IDS: PhaseId[] = ['cross', 'f2l', 'oll', 'pll'];
@@ -35,21 +39,23 @@
   let avgPhases = $derived(IDS.map((id) => ({
     id, name: NAMES[id],
     time: avg(analyzed.map((x) => x.a.phases.find((p) => p.id === id)!.time)),
-    moves: avg(analyzed.map((x) => x.a.phases.find((p) => p.id === id)!.moves)),
-    tps: avg(analyzed.map((x) => x.a.phases.find((p) => p.id === id)!.tps).filter((v) => v > 0)),
+    moves: avg(measured.map((x) => x.a.phases.find((p) => p.id === id)!.moves)),
+    tps: avg(measured.map((x) => x.a.phases.find((p) => p.id === id)!.tps).filter((v) => v > 0)),
   })));
   let total = $derived(avgPhases.reduce((a, p) => a + p.time, 0));
   let recog = $derived({
-    oll: avg(analyzed.map((x) => x.a.phases[2]).filter((p) => !p.skipped).map((p) => p.recognition)),
-    pll: avg(analyzed.map((x) => x.a.phases[3]).filter((p) => !p.skipped).map((p) => p.recognition)),
+    oll: avg(measured.map((x) => x.a.phases[2]).filter((p) => !p.skipped && !p.mistake).map((p) => p.recognition)),
+    pll: avg(measured.map((x) => x.a.phases[3]).filter((p) => !p.skipped && !p.mistake).map((p) => p.recognition)),
   });
 
   // Casos más lentos (al menos 2 veces)
   function slowest(kind: 'oll' | 'pll') {
     const m = new Map<string, number[]>();
-    for (const x of analyzed) {
+    for (const x of measured) {
+      // Sin errores a medio caso ni resoluciones con muchos giros recuperados: ensuciarían el tiempo del caso
+      if (x.a.added.length > 2) continue;
       const p = x.a.phases[kind === 'oll' ? 2 : 3];
-      if (p.skipped || !p.caseId) continue;
+      if (p.skipped || p.mistake || !p.caseId) continue;
       if (!m.has(p.caseId)) m.set(p.caseId, []);
       m.get(p.caseId)!.push(p.time);
     }
@@ -60,34 +66,12 @@
   let slowPll = $derived(slowest('pll'));
   const ollPic = (id: string) => ollPattern(withTop(applyAlg(SOLVED, invertAlg(OLL_ALGS[id])), SOLVED[4]));
 
-  // Dónde mejorar: lo que más se aleja de una resolución CFOP típica
-  let tips = $derived.by(() => {
-    if (analyzed.length < 3 || !total) return [];
-    const out: { title: string; text: string; id: PhaseId }[] = [];
-    const over = avgPhases.map((p) => ({ p, diff: p.time / total - TYPICAL_SHARE[p.id] })).sort((a, b) => b.diff - a.diff);
-    const top = over[0];
-    if (top.diff > 0.03) {
-      const pct = Math.round((top.p.time / total) * 100), typ = Math.round(TYPICAL_SHARE[top.p.id] * 100);
-      const advice: Record<PhaseId, string> = {
-        cross: 'Planea la cruz completa durante la inspección y trata de hacerla en 8 giros o menos.',
-        f2l: 'Busca el siguiente par mientras resuelves el actual: las pausas entre pares suelen ser lo que más tiempo se lleva.',
-        oll: 'Aprende los casos de OLL que aún haces en dos pasos y practica reconocerlos desde varios ángulos.',
-        pll: 'Practica reconocer la PLL viendo solo dos caras, sin girar el cubo antes del algoritmo.',
-      };
-      out.push({ id: top.p.id, title: `${top.p.name}: ${pct} % de tu tiempo`, text: `En una resolución CFOP típica es cerca del ${typ} %. ${advice[top.p.id]}` });
-    }
-    const worst = recog.oll > recog.pll ? { k: 'OLL', v: recog.oll, id: 'oll' as PhaseId } : { k: 'PLL', v: recog.pll, id: 'pll' as PhaseId };
-    if (worst.v > 700) out.push({ id: worst.id, title: `Reconocer la ${worst.k}: ${fmt(worst.v)} s en promedio`, text: 'Es la pausa antes del primer giro del algoritmo. Con práctica de reconocimiento puede bajar a menos de medio segundo.' });
-    const f2lTps = avgPhases[1].tps, llTps = avg([avgPhases[2].tps, avgPhases[3].tps].filter(Boolean));
-    if (f2lTps && llTps && f2lTps < llTps * 0.7) out.push({ id: 'f2l', title: `F2L lento: ${f2lTps.toFixed(1)} giros por segundo`, text: `En la última capa vas a ${llTps.toFixed(1)}. Practica F2L lento pero sin pausas: la fluidez importa más que la velocidad de manos.` });
-    return out.slice(0, 3);
-  });
 </script>
 
 {#if analyzed.length === 0}
   <div class="empty">
     <p>Aún no hay resoluciones para analizar.</p>
-    <p class="sub">Resuelve con tu cubo conectado usando CFOP: cada resolución se divide sola en cruz, F2L, OLL y PLL.</p>
+    <p class="sub">Resuelve con tu cubo conectado usando CFOP: cada resolución se divide sola en cruz, F2L, OLL y PLL. Sin cubo inteligente, activa "Marcar fases con toques" en Ajustes.</p>
   </div>
 {:else}
   <div class="seg" role="radiogroup" aria-label="Cuántas resoluciones" use:glide={{ kind: 'soft' }}>
@@ -106,24 +90,21 @@
           <tr>
             <th><i style="background: var(--ph-{p.id})"></i>{p.name}</th>
             <td class="num">{fmt(p.time)}</td>
-            <td class="num">{p.moves.toFixed(1)}</td>
+            <td class="num">{p.moves ? p.moves.toFixed(1) : '—'}</td>
             <td class="num">{p.tps ? p.tps.toFixed(1) : '—'}</td>
           </tr>
         {/each}
       </tbody>
     </table>
-    <p class="recog num">Reconocer OLL: <b>{fmt(recog.oll)} s</b> &nbsp; Reconocer PLL: <b>{fmt(recog.pll)} s</b></p>
+    {#if measured.length}<p class="recog num">Reconocer OLL: <b>{fmt(recog.oll)} s</b> &nbsp; Reconocer PLL: <b>{fmt(recog.pll)} s</b></p>{/if}
   </section>
 
   {#if tips.length}
     <h2>Dónde mejorar</h2>
-    {#each tips as t}
-      <section class="tip" style="--ph: var(--ph-{t.id})">
-        <b>{t.title}</b>
-        <p>{t.text}</p>
-      </section>
-    {/each}
-    <p class="ref">Las proporciones típicas son una referencia aproximada para CFOP.</p>
+    <div class="tips">{#each tips as t (t.phase)}<TipCard tip={t} here />{/each}</div>
+    <p class="ref">Ordenados por el tiempo que podrías ganar. Las proporciones típicas de CFOP son una referencia aproximada.</p>
+  {:else if analyzed.length < MIN_SOLVES}
+    <p class="ref">Con {MIN_SOLVES} resoluciones divididas en fases empiezan los consejos (llevas {analyzed.length}).</p>
   {/if}
 
   {#if slowOll.length || slowPll.length}
@@ -181,10 +162,8 @@
   td { font-weight: 600; }
   .recog { font-size: 13px; color: var(--ink-2); }
   .recog b { color: var(--ink); }
-  .tip { background: var(--panel); border-radius: var(--r-m); padding: 14px 16px; margin-bottom: 8px; box-shadow: inset 4px 0 0 var(--ph); }
-  .tip b { font-size: 15px; }
-  .tip p { color: var(--ink-2); font-size: 14px; line-height: 1.45; margin-top: 4px; }
-  .ref { font-size: 12px; color: var(--ink-3); }
+  .tips { display: flex; flex-direction: column; gap: 8px; }
+  .ref { font-size: 12px; color: var(--ink-3); margin-top: 10px; line-height: 1.4; }
   .cases { display: flex; flex-direction: column; gap: 6px; }
   .case { display: grid; grid-template-columns: 42px 1fr auto; gap: 12px; align-items: center; background: var(--panel); border-radius: var(--r-m); padding: 8px 14px 8px 10px; }
   .case span { display: flex; flex-direction: column; }

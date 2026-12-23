@@ -28,6 +28,8 @@ export interface LogEntry { t: number; text: string }
 
 type Listener = {
   move?: (move: string, next: string, entry: MoveEntry) => void;
+  /** Giro que se perdió y llegó tarde: el estado ya lo incluía, pero falta en la lista de giros. */
+  late?: (move: string, entry: MoveEntry) => void;
   facelets?: (s: string) => void;
   corrected?: () => void;
   gyro?: (q: { x: number; y: number; z: number; w: number }) => void;
@@ -185,9 +187,14 @@ class CubeStore {
         const ser = (e as any).serial;
         if (this.stateSerial != null && typeof ser === 'number') {
           const d = (ser - this.stateSerial + 256) % 256;
-          if (d === 0 || d > 128) break;
+          if (d === 0 || d > 128) {
+            const p = parseMove(e.move);
+            const late: MoveEntry = { id: ++this.seq, move: e.move, face: p?.face ?? '', t: performance.now(), cubeTs: e.cubeTimestamp ?? null, localTs: e.localTimestamp ?? null };
+            if (p) this.listeners.forEach((l) => l.late?.(e.move, late));
+            break;
+          }
         }
-        this.handleMove(e.move, e.cubeTimestamp ?? null, e.localTimestamp ?? null);
+        this.handleMove(e.move, e.cubeTimestamp ?? null, e.localTimestamp ?? null, true);
         break;
       }
       case 'FACELETS':
@@ -217,14 +224,14 @@ class CubeStore {
     }
   }
 
-  private handleMove(move: string, cubeTs: number | null = null, localTs: number | null = null) {
+  private handleMove(move: string, cubeTs: number | null = null, localTs: number | null = null, real = false) {
     const p = parseMove(move);
     if (!p) return;
     const next = applyMove(this.facelets, p);
     this.facelets = next;
     this.moveCount++;
     const now = performance.now();
-    const entry: MoveEntry = { id: ++this.seq, move, face: p.face, t: now, cubeTs: cubeTs ?? now, localTs: localTs ?? (cubeTs == null ? now : null) };
+    const entry: MoveEntry = { id: ++this.seq, move, face: p.face, t: now, cubeTs: cubeTs ?? (real ? null : now), localTs: localTs ?? (real ? null : now) };
     this.moves = [...this.moves.slice(-59), entry];
     this.listeners.forEach((l) => l.move?.(move, next, entry));
     // Tras una pausa, se compara con el estado real del cubo para corregir desfases.

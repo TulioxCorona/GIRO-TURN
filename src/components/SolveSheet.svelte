@@ -5,7 +5,8 @@
   import { toast } from '../lib/toast.svelte';
   import { shown, shownSeq } from '../lib/notation';
   import { fmt, fmtSolve, type Solve, type Penalty } from '../lib/stats';
-  import { analyze } from '../lib/cfop/analysis';
+  import { analyze, whyNot } from '../lib/cfop/analysis';
+  import { resolveSolve, turnsOf } from '../lib/resolve';
   import { OLL_NAMES } from '../lib/cfop/cases';
   import PhaseBar from './PhaseBar.svelte';
   import OllDiagram from './OllDiagram.svelte';
@@ -16,27 +17,18 @@
 
   const dark = new Set(['U', 'D', 'F', 'L']);
   let cur = $derived(solve ? db.solves.find((s) => s.id === solve.id) ?? solve : null);
-  let tps = $derived(cur?.moves?.length && cur.time ? cur.moves.length / (cur.time / 1000) : 0);
+  let turns = $derived(cur ? turnsOf(cur) : 0);
+  let tps = $derived(turns && cur!.time ? turns / (cur!.time / 1000) : 0);
   const date = (t: number) => new Date(t).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
   let an = $derived(cur ? analyze(cur) : null);
   // Giros de la resolución agrupados por fase
   let groups = $derived.by(() => {
     if (!cur?.moves?.length) return [];
-    if (!an) return [{ id: null as string | null, name: '', moves: cur.moves.map(([m]) => m) }];
-    let i = 0;
-    return an.phases.map((p) => {
-      const g = { id: p.id as string | null, name: p.name, moves: cur!.moves!.slice(i, i + p.moves).map(([m]) => m) };
-      i += p.moves;
-      return g;
-    }).filter((g) => g.moves.length);
+    if (!an) return [{ id: null as string | null, name: '', moves: resolveSolve(cur).names }];
+    return an.phases.map((p) => ({ id: p.id as string | null, name: p.name, moves: an!.names.slice(p.from, p.to) })).filter((g) => g.moves.length);
   });
 
-  function manualPhases(s: Solve) {
-    const e = [...s.splits!, s.time];
-    const names = ['Cruz', 'F2L', 'OLL', 'PLL'], ids = ['cross', 'f2l', 'oll', 'pll'] as const;
-    return ids.map((id, i) => ({ id, name: names[i], time: Math.max(0, e[i] - (e[i - 1] ?? 0)) }));
-  }
   async function pen(p: Penalty) { if (cur) await db.setPenalty(cur.id, cur.penalty === p ? 'ok' : p); }
   async function del() { if (cur) { await db.remove(cur.id); onclose(); } }
 </script>
@@ -44,21 +36,21 @@
 <Sheet open={!!cur} {onclose} title={cur ? fmtSolve(cur) : ''}>
   {#if cur}
     <p class="when">{date(cur.date)}{cur.smart ? ', medido con el cubo' : cur.typed ? ', escrito a mano' : ', medido tocando la pantalla'}</p>
-    {#if !an && cur.splits?.length === 3}
+    {#if an?.quality === 'manual'}
       <h3>Fases</h3>
-      <div class="phases"><PhaseBar phases={manualPhases(cur)} /></div>
+      <div class="phases"><PhaseBar phases={an.phases} /></div>
     {/if}
     {#if cur.moves?.length && cur.penalty !== 'dnf'}
       {#key cur.id}<ReplayPlayer solve={cur} onmessage={(t) => toast.say(t)} />{/key}
     {/if}
     {#if cur.moves?.length}
       <div class="facts">
-        <div><span>Giros</span><b class="num">{cur.moves.length}</b></div>
+        <div><span>Giros</span><b class="num">{turns}</b></div>
         <div><span>Por segundo</span><b class="num">{tps.toFixed(2)}</b></div>
         {#if cur.inspection != null}<div><span>Inspección</span><b class="num">{fmt(cur.inspection, 1)} s</b></div>{/if}
       </div>
     {/if}
-    {#if an}
+    {#if an && an.quality !== 'manual'}
       <h3>Fases</h3>
       <div class="phases">
         <PhaseBar phases={an.phases} />
@@ -68,15 +60,24 @@
               <span class="dotc" style="background: var(--ph-{p.id})"></span>
               <span class="pname">{p.name}</span>
               {#if p.skipped}
-                <span class="skip">Saltada</span>
+                <span class="skip">Saltada{p.auf ? ', solo el giro final' : ''}</span>
               {:else}
                 <span class="pmeta num">{p.moves} giros, {p.tps.toFixed(1)} por segundo</span>
               {/if}
               <b class="num">{fmt(p.time)}</b>
               {#if p.id === 'f2l'}
                 <div class="sub">
-                  {#each an.pairs as t, i}<span class="num">Par {i + 1}: <b>{fmt(t)}</b></span>{/each}
+                  {#each an.pairs as q, i}
+                    <span class="num pr">
+                      {#if q.colors}<i style="background: var(--c-{q.colors[0]})"></i><i style="background: var(--c-{q.colors[1]})"></i>{/if}
+                      {#if i < an.xcross}con la cruz{:else}<b>{fmt(q.time)}</b>{/if}
+                    </span>
+                  {/each}
                 </div>
+                {#if an.f2lIdle > 500}<div class="sub num">En pausas: {fmt(an.f2lIdle)}</div>{/if}
+              {/if}
+              {#if p.id === 'cross' && an.crossOptimal != null}
+                <div class="sub num">{an.xcross ? `Con ${an.xcross === 1 ? 'un par' : `${an.xcross} pares`} incluido${an.xcross === 1 ? '' : 's'}. ` : ''}{p.moves <= an.crossOptimal ? 'Fue la más corta posible' : `La más corta era de ${an.crossOptimal}`}</div>
               {/if}
               {#if (p.id === 'oll' || p.id === 'pll') && !p.skipped}
                 <div class="sub case">
@@ -87,7 +88,8 @@
                     {:else}
                       <b>Caso no reconocido</b>
                     {/if}
-                    <small class="num">Reconocer: {fmt(p.recognition)} s</small>
+                    <small class="num">Reconocer: {fmt(p.recognition)}{p.looks > 1 ? `. En ${p.looks} pasos` : ''}{p.auf ? `. Giro final: ${fmt(p.auf.time)}` : ''}</small>
+                    {#if p.mistake}<small>Aquí se desarmó el cubo y rehiciste una parte</small>{/if}
                   </span>
                 </div>
               {/if}
@@ -95,8 +97,10 @@
           {/each}
         </ul>
       </div>
-    {:else if cur.moves?.length && cur.penalty !== 'dnf'}
-      <p class="noan">No se pudo dividir en fases: esta resolución no parece CFOP o le faltan giros.</p>
+      {#if an.quality === 'repaired'}<p class="noan">{an.added.length ? `Se ${an.added.length === 1 ? 'perdió 1 giro' : `perdieron ${an.added.length} giros`} por Bluetooth y se ${an.added.length === 1 ? 'recuperó' : 'recuperaron'}.` : 'Llegó un giro repetido por Bluetooth y se quitó.'}</p>
+      {:else if an.quality === 'approx'}<p class="noan">Se perdieron varios giros por Bluetooth: las fases son aproximadas y no cuentan en tus promedios.</p>{/if}
+    {:else if cur.moves?.length}
+      <p class="noan">{whyNot(cur)}</p>
     {/if}
 
     <h3>Mezcla</h3>
@@ -161,4 +165,7 @@
   .sharebtn { width: 100%; min-height: 50px; margin-top: 8px; border-radius: var(--r-m); background: var(--ink); color: var(--mat-deep); font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; }
   .sharebtn.rec { background: var(--panel-2); color: var(--ink); }
   .sharebtn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .pr { display: inline-flex; align-items: center; gap: 3px; }
+  .pr i { width: 9px; height: 9px; border-radius: 2px; }
+  .pr b { margin-left: 3px; }
 </style>

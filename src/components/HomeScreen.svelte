@@ -4,6 +4,8 @@
   import { settings } from '../lib/settings.svelte';
   import { fmt, eff, averageOf } from '../lib/stats';
   import { sectionsFor, loadStore } from '../lib/library';
+  import { usable, tipsFor, MIN_SOLVES } from '../lib/coach';
+  import TipCard from './TipCard.svelte';
 
   type Go = 'cubo' | 'timer' | 'stats' | 'algs';
   let { go, active }: { go: (t: Go) => void; active: boolean } = $props();
@@ -42,6 +44,10 @@
     return { total: all.length, known, learning };
   });
 
+  // Consejo del día: lo que más tiempo te haría ganar según tus últimas resoluciones
+  let recent = $derived(usable(db.solves, 25));
+  let tip = $derived(tipsFor(recent)[0] ?? null);
+
   let cubeLive = $derived(cube.status === 'connected' || cube.status === 'demo');
 </script>
 
@@ -71,6 +77,17 @@
     Resolver
   </button>
 
+  {#if tip}
+    <div class="coach">
+      <h2>Para bajar tu tiempo</h2>
+      <TipCard {tip} />
+    </div>
+  {:else if recent.length >= MIN_SOLVES}
+    <p class="even">Tus fases están equilibradas: ninguna te está frenando más que las otras.</p>
+  {:else if recent.length}
+    <p class="even">{MIN_SOLVES - recent.length === 1 ? 'Falta 1 resolución' : `Faltan ${MIN_SOLVES - recent.length} resoluciones`} para decirte en qué fase puedes bajar más.</p>
+  {/if}
+
   <button class="card nums" onclick={() => go('stats')} aria-label="Ver tus tiempos">
     <div>
       <span>Mejor</span>
@@ -96,6 +113,9 @@
 </div>
 
 <style>
+  .coach { display: flex; flex-direction: column; gap: 8px; }
+  .coach h2 { font-size: 15px; font-weight: 700; padding-left: 2px; }
+  .even { color: var(--ink-2); font-size: 14px; line-height: 1.4; padding: 0 2px; }
   .home { height: 100%; overflow-y: auto; padding: 4px 18px 24px; display: flex; flex-direction: column; gap: 14px; }
   .hello { color: var(--ink-2); font-size: 15px; padding-left: 2px; }
 
@@ -150,5 +170,6 @@
     .nums { grid-column: 2; grid-row: 1 / span 2; align-self: end; }
     .pair { grid-column: 2; grid-row: 3; }
     .mini { min-height: 80px; }
+    .coach, .even { grid-column: 1 / -1; }
   }
 </style>

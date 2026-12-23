@@ -77,7 +77,7 @@
   function toggle(id: string) {
     t.setPicked(t.picked.includes(id) ? t.picked.filter((x) => x !== id) : [...t.picked, id]);
   }
-  let pickLabel = $derived(t.picked.length === t.ids.length ? `Los ${t.ids.length}`
+  let pickLabel = $derived(t.focused ? `Recomendados (${t.picked.length})` : t.picked.length === t.ids.length ? `Los ${t.ids.length}`
     : t.list.length && t.picked.length === t.list.length && t.list.every((x) => t.picked.includes(x)) ? 'Mi lista'
     : `${t.picked.length} casos`);
   function closePicker() {

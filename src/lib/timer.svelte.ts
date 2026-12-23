@@ -66,6 +66,7 @@ class Timer {
     warmUp();
     cube.on({
       move: (m, next, e) => this.onMove(m, next, e),
+      late: (_m, e) => this.onLate(e),
       gyro: (q) => this.onGyro(q),
       facelets: () => {
         const g = this.guide;
@@ -76,7 +77,7 @@ class Timer {
         }
         this.checkTarget();
         // El cubo confirmó que está resuelto aunque se haya perdido algún giro por Bluetooth.
-        if (this.phase === 'solving' && isSolved(cube.facelets)) this.finishSmart();
+        if (this.phase === 'solving' && isSolved(cube.facelets)) this.finishSoon();
       },
     });
     this.newScramble();
@@ -239,11 +240,32 @@ class Timer {
         if (isSolved(next)) this.finishSmart();
         break;
       case 'solving':
+        // Ya estaba resuelto y solo se esperaban giros atrasados: este es de después
+        if (this.waitLate) { this.finishSmart(); break; }
         this.solveMoves.push(e);
         this.liveMoves = [...this.liveMoves, e];
         if (isSolved(next)) this.finishSmart();
         break;
     }
+  }
+
+  /** Giro recuperado: la vista ya lo tenía, aquí se agrega a la resolución en su lugar. */
+  private onLate(e: MoveEntry) {
+    if (!this.smart || this.phase !== 'solving' || !this.solveMoves.length) return;
+    this.solveMoves.push(e);
+    this.liveMoves = [...this.liveMoves, e];
+    if (this.waitLate && this.logSolved()) this.finishSmart();
+  }
+  /** ¿La lista de giros, desde el estado inicial, llega a resuelto? */
+  private logSolved() {
+    return !!this.startState && isSolved(applyMoves(this.startState, this.solveMoves.map((x) => x.move).join(' ')));
+  }
+  private waitLate: ReturnType<typeof setTimeout> | null = null;
+  /** El cubo dice que ya está resuelto. Si a la lista le faltan giros, se les da un momento para llegar. */
+  private finishSoon() {
+    if (this.waitLate) return;
+    if (this.logSolved()) { this.finishSmart(); return; }
+    this.waitLate = setTimeout(() => { this.waitLate = null; this.finishSmart(); }, 450);
   }
 
   /** Detener a mano (tocando el tiempo): cuenta hasta tu último giro. */
@@ -272,6 +294,7 @@ class Timer {
 
   private finishSmart() {
     if (this.phase !== 'solving') return;
+    if (this.waitLate) { clearTimeout(this.waitLate); this.waitLate = null; }
     this.phase = 'loading';
     const fitted = cubeTimestampLinearFit(
       this.solveMoves.map((x) => ({ face: 0, direction: 0, move: x.move, cubeTimestamp: x.cubeTs, localTimestamp: x.localTs })) as any,
@@ -385,6 +408,7 @@ class Timer {
 
   /** Cancela la resolución en curso sin guardarla. */
   cancel() {
+    if (this.waitLate) { clearTimeout(this.waitLate); this.waitLate = null; }
     this.stopInspectTimer();
     this.inspectAt = 0;
     this.newScramble();

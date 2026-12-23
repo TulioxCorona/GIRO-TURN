@@ -10,6 +10,7 @@
   import { share } from '../lib/sharecard';
   import { liverec } from '../lib/liverec.svelte';
   import { comp } from '../lib/comp.svelte';
+  import { turnsOf } from '../lib/resolve';
   import CompResult from './CompResult.svelte';
   let compOpen = $state(false);
   $effect(() => { if (comp.result) compOpen = true; });
@@ -74,7 +75,7 @@
   let lastInfo = $derived.by(() => {
     const l = timer.last;
     if (!l?.moves?.length || l.penalty === 'dnf') return '';
-    const n = l.moves.length;
+    const n = turnsOf(l);
     return `${n} giros, ${(n / (l.time / 1000)).toFixed(1)} por segundo`;
   });
 

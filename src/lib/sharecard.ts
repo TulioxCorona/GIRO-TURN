@@ -2,6 +2,7 @@
 import type { Solve } from './stats';
 import { fmtSolve, fmt } from './stats';
 import { analyze } from './cfop/analysis';
+import { turnsOf } from './resolve';
 import { shownSeq } from './notation';
 import { deliverBlob } from './backup';
 import { netCells } from './net';
@@ -67,7 +68,7 @@ export async function drawCard(s: Solve, info: CardInfo = {}): Promise<HTMLCanva
   // Datos debajo del tiempo
   y += 70;
   const facts: string[] = [];
-  if (s.moves?.length && s.time) facts.push(`${s.moves.length} giros`, `${(s.moves.length / (s.time / 1000)).toFixed(1)} por segundo`);
+  if (s.moves?.length && s.time) facts.push(`${turnsOf(s)} giros`, `${(turnsOf(s) / (s.time / 1000)).toFixed(1)} por segundo`);
   if (info.ao5 != null && info.ao5 !== Infinity) facts.push(`Ao5 ${fmt(info.ao5)}`);
   if (!facts.length && info.session) facts.push(info.session);
   font(c, 38, 600); c.fillStyle = ink2; c.fillText(facts.join('   ·   '), M, y);
@@ -76,10 +77,6 @@ export async function drawCard(s: Solve, info: CardInfo = {}): Promise<HTMLCanva
   const an = analyze(s);
   let phases: { id: string; name: string; time: number; extra?: string }[] = [];
   if (an) phases = an.phases.map((p) => ({ id: p.id, name: p.name, time: p.time, extra: p.skipped ? 'Saltada' : p.caseId ? (p.id === 'oll' ? `OLL ${p.caseId}` : `${p.caseId}-perm`) : undefined }));
-  else if (s.splits?.length === 3) {
-    const e = [...s.splits, s.time];
-    phases = ['cross', 'f2l', 'oll', 'pll'].map((id, i) => ({ id, name: ['Cruz', 'F2L', 'OLL', 'PLL'][i], time: Math.max(0, e[i] - (e[i - 1] ?? 0)) }));
-  }
   y += 80;
   if (phases.length) {
     const total = phases.reduce((a, p) => a + p.time, 0) || 1;

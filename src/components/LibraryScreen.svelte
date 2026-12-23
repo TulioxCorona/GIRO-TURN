@@ -10,6 +10,16 @@
   let crossOpen = $state(false);
   import CrossPractice from './CrossPractice.svelte';
   import RecogGame from './RecogGame.svelte';
+  import { intent } from '../lib/intent.svelte';
+  $effect(() => {
+    if (!intent.pending || intent.pending.tool === 'phases') return;
+    const { tool, ids } = intent.take()!;
+    if (tool === 'cross') { sectionId = 'cross'; crossOpen = true; return; }
+    const kind = tool.endsWith('oll') ? 'oll' : 'pll';
+    sectionId = kind;
+    if (tool.startsWith('recog')) recog = kind;
+    else { if (ids?.length) (kind === 'pll' ? pll : oll).focus(ids); trainer = kind; }
+  });
   import { PUZZLES, type PuzzleId } from '../lib/puzzles';
   import { sectionsFor, loadStore, saveStore, type AlgCase, type CaseStatus } from '../lib/library';
   import { sTap, sToggle } from '../lib/sound';
@@ -116,7 +126,7 @@
 
 {#if crossOpen}<CrossPractice onclose={() => (crossOpen = false)} />{/if}
 {#if recog}<RecogGame t={recog === 'pll' ? pll : oll} onclose={() => (recog = null)} />{/if}
-{#if trainer}<PllTrainer t={trainer === 'pll' ? pll : oll} onclose={() => (trainer = null)} />{/if}
+{#if trainer}<PllTrainer t={trainer === 'pll' ? pll : oll} onclose={() => { pll.unfocus(); oll.unfocus(); trainer = null; }} />{/if}
 
 <Sheet open={!!open} onclose={() => (open = null)} title={open?.name ?? ''}>
   {#if open}

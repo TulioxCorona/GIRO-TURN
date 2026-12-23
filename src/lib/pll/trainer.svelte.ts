@@ -142,7 +142,19 @@ export class Trainer {
   cubeCase(id = this.caseId) { return toCubeFrame(this.userCase(id)); }
   orderOf(id = this.caseId) { return orderOf(this.algOf(id)); }
 
+  /** Practicar solo unos casos (los de un consejo) sin perder tu selección de siempre. */
+  focused = $state(false);
+  private before: string[] = [];
+  focus(ids: string[]) {
+    const ok = ids.filter((id) => this.ids.includes(id));
+    if (!ok.length) return;
+    if (!this.focused) this.before = [...this.picked];
+    this.focused = true; this.picked = ok;
+  }
+  unfocus() { if (this.focused) { this.picked = this.before; this.focused = false; } }
+
   setPicked(ids: string[]) {
+    this.focused = false;
     this.picked = ids;
     try { localStorage.setItem(this.cfg.pickKey, JSON.stringify(ids)); } catch { /* sin espacio */ }
   }
@@ -329,6 +341,7 @@ export class Trainer {
 
   /** ¿Ya quedó el cubo como debe? (por si los giros se contaron distinto) */
   private check() {
+    if (this.phase === 'solving' && (cube.status === 'connected' || cube.status === 'demo')) { this.afterSolveMove(); return; }
     if (this.phase === 'setup' && this.matchesTarget()) {
       this.phase = 'ready'; this.fixes = []; this.half = false; this.recovering = false;
       sTap();

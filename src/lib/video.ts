@@ -5,6 +5,7 @@ import { Cube3D, FACE_COLORS } from './cube3d';
 import { fmt, type Solve } from './stats';
 import { scheduleClick, makeNoise } from './sound';
 import { buildTimeline } from './replaydata';
+import { countTurns } from './resolve';
 import { shown } from './notation';
 
 const W = 720, H = 1080, FPS = 30;
@@ -120,7 +121,7 @@ export async function renderSolveVideo(solve: Solve, withSound: boolean, onProgr
     ctx.fillText(fmt(t >= end ? solve.time : t), W / 2, 150);
     ctx.font = "600 30px 'Archivo Variable', sans-serif";
     ctx.fillStyle = '#9AABBD';
-    ctx.fillText(`${k} giros`, W / 2, 200);
+    ctx.fillText(`${countTurns(moves.slice(0, k))} giros`, W / 2, 200);
     const recent = moves.slice(Math.max(0, k - 8), k);
     const tw = 72, gap = 10;
     let x = W / 2 - (recent.length * (tw + gap) - gap) / 2;

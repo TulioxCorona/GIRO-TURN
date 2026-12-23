@@ -7,7 +7,7 @@
 //   elige el giro de vista que deja quietas la mayoría de las esquinas (un M no mueve esquinas).
 import * as THREE from 'three';
 import { SOLVED, NORMAL, applyMoves, applyMove, parseMove, invertMove, isSolved, stickerGeometry, type V3, type Face } from './cube-state';
-import { monotonic } from './timing';
+import { resolveSolve } from './resolve';
 import type { Solve } from './stats';
 
 export const ANIM = 90;          // ms que dura cada giro en pantalla
@@ -79,14 +79,9 @@ const ease = (x: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
 // ---------- Construcción ----------
 
 export function buildTimeline(solve: Solve): Timeline {
-  const names = (solve.moves ?? []).map(([m]) => m);
-  const times = monotonic((solve.moves ?? []).map(([, t]) => t));
-
-  // Estado inicial: el real si cuadra (sus giros llegan a resuelto); si no, deducido desde el final.
-  const trustedStart = !!solve.start && isSolved(applyMoves(solve.start, names.join(' ')));
-  const start = trustedStart ? solve.start! : applyMoves(SOLVED, names.map(invertMove).reverse().join(' '));
-  const states = [start];
-  for (const m of names) states.push(applyMove(states[states.length - 1], parseMove(m)!));
+  // Giros ya revisados: si por Bluetooth se perdió alguno, aquí viene recuperado en su lugar.
+  const { names, times, states, status } = resolveSolve(solve);
+  const trustedStart = status !== 'guess';
   const end = times[times.length - 1] ?? solve.time;
 
 

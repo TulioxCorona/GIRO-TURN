@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { turnsOf } from '../lib/resolve';
+  import { intent } from '../lib/intent.svelte';
   import { glide } from '../lib/glide';
   import TimesChart from './TimesChart.svelte';
   import SolveSheet from './SolveSheet.svelte';
@@ -11,6 +13,7 @@
   const VIEWS: { id: View; t: string }[] = [{ id: 'resumen', t: 'Resumen' }, { id: 'fases', t: 'Fases' }, { id: 'progreso', t: 'Progreso' }];
   let view = $state<View>('resumen');
   function go(v: View) { if (v !== view) sTab(); view = v; }
+  $effect(() => { if (intent.pending?.tool === 'phases') { intent.take(); view = 'fases'; } });
   import { db } from '../lib/db.svelte';
   import { fmt, fmtSolve, averageOf, bestAverage, mean, eff, type Solve } from '../lib/stats';
 
@@ -79,7 +82,7 @@
           <button onclick={() => (open = s)}>
             <span class="n num">{list.length - i}</span>
             <span class="tm num" class:pb={eff(s) === best}>{fmtSolve(s)}</span>
-            <span class="meta">{s.moves?.length ? s.moves.length + ' giros' : ''}</span>
+            <span class="meta">{s.moves?.length ? turnsOf(s) + ' giros' : ''}</span>
             <span class="d">{day(s.date)}</span>
           </button>
         </li>

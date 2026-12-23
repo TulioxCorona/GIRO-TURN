@@ -7,6 +7,7 @@
   import { renderSolveVideo, canEncode } from '../lib/video';
   import { currentView } from '../lib/view';
   import { buildTimeline } from '../lib/replaydata';
+  import { countTurns } from '../lib/resolve';
   import { settings } from '../lib/settings.svelte';
   import type { Solve } from '../lib/stats';
 
@@ -135,7 +136,7 @@
       ctx.fillText(fmt(pos), W / 2, 150);
       ctx.font = "600 30px 'Archivo Variable', sans-serif";
       ctx.fillStyle = '#9AABBD';
-      ctx.fillText(`${idx} giros`, W / 2, 200);
+      ctx.fillText(`${countTurns(names.slice(0, idx))} giros`, W / 2, 200);
       // Últimos giros
       const recent = moves.slice(Math.max(0, idx - 8), idx);
       const tw = 72, gap = 10;
@@ -181,7 +182,7 @@
 
 <div class="player">
   <div class="stage" bind:this={host}>
-    <div class="clock num">{fmt(pos)}<small>{idx} de {moves.length} giros</small></div>
+    <div class="clock num">{fmt(pos)}<small>{countTurns(names.slice(0, idx))} de {countTurns(names)} giros</small></div>
   </div>
   <div class="controls">
     <button class="play" onclick={toggle} disabled={recording} aria-label={playing ? 'Pausar' : 'Reproducir'}>

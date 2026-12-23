@@ -1,5 +1,6 @@
 // Exportar e importar: en Android se guarda un archivo y se abre el menú de compartir
 // (puedes mandarlo a Drive, WhatsApp, correo o guardarlo en Archivos).
+import { turnsOf } from './resolve';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { isNative } from './ble';
@@ -34,8 +35,8 @@ export async function exportCsv(): Promise<string> {
   const q = (v: string) => `"${v.replace(/"/g, '""')}"`;
   const lines = ['No.,Tiempo,Penalizacion,Tiempo final (s),Mezcla,Fecha,Giros,Giros por segundo'];
   db.solves.forEach((s, i) => {
-    const n = s.moves?.length ?? '';
-    const tps = s.moves?.length && s.time ? (s.moves.length / (s.time / 1000)).toFixed(2) : '';
+    const n = turnsOf(s) || '';
+    const tps = s.moves?.length && s.time ? (turnsOf(s) / (s.time / 1000)).toFixed(2) : '';
     const final = eff(s) === Infinity ? 'DNF' : (eff(s) / 1000).toFixed(3);
     lines.push([i + 1, fmt(s.time), s.penalty === 'ok' ? '' : s.penalty.toUpperCase(), final, q(shownSeq(s.scramble)), new Date(s.date).toISOString(), n, tps].join(','));
   });
