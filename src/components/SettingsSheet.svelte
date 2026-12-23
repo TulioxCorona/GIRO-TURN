@@ -27,6 +27,8 @@
   import { db } from '../lib/db.svelte';
   import { exportCsv, exportBackup, readBackup } from '../lib/backup';
   import { pll, oll } from '../lib/pll/trainer.svelte';
+  import { cross } from '../lib/cross/trainer.svelte';
+  import { f2l } from '../lib/f2l/trainer.svelte';
   import { askPermission, reschedule } from '../lib/reminder';
   import { toast } from '../lib/toast.svelte';
   const say = (m: string) => toast.say(m);
@@ -74,6 +76,8 @@
       const n = await db.importAll(data);
       if (data?.pll) pll.importData(data.pll);
       if (data?.oll) oll.importData(data.oll);
+      if (data?.cross) cross.importData(data.cross);
+      if (data?.f2l) f2l.importData(data.f2l);
       if (data?.library) { try { const cur = JSON.parse(localStorage.getItem('giro.library') || '{}'); localStorage.setItem('giro.library', JSON.stringify({ ...data.library, ...cur })); } catch { /* nada */ } }
       return n === 1 ? 'Se agregó 1 resolución' : `Se agregaron ${n} resoluciones`;
     });

@@ -3,8 +3,8 @@
   import { settings } from '../lib/settings.svelte';
 
   /** Dibujo plano de la mezcla, visto como sostienes el cubo. */
-  let { scramble, size = 12 }: { scramble: string; size?: number } = $props();
-  let cells = $derived((settings.v.top, settings.v.front, netCells(scramble)));
+  let { scramble, size = 12, state }: { scramble: string; size?: number; state?: string } = $props();
+  let cells = $derived((settings.v.top, settings.v.front, netCells(scramble, state)));
   const gap = 1.5;
   let u = $derived(size + gap);
 </script>

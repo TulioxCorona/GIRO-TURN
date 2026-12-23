@@ -10,6 +10,7 @@ import { isSlicePair, compensation, SLICE_WINDOW } from './slices';
 /** Colores de plástico parecidos a los de un GAN sin stickers. */
 export const FACE_COLORS: Record<string, string> = {
   U: '#F7F8F5', R: '#E8202E', F: '#00B44A', D: '#FFE100', L: '#FF7A00', B: '#0A6CF0',
+  X: '#6B7278', // pieza que no importa en esta práctica
 };
 
 const HOME = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.42, -0.62, 0, 'XYZ'));

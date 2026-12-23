@@ -6,8 +6,8 @@ import { settings } from './settings.svelte';
 const AT: Record<string, [number, number]> = { U: [1, 0], L: [0, 1], F: [1, 1], R: [2, 1], B: [3, 1], D: [1, 2] };
 
 /** Plantilla en cruz de la mezcla (12×9 calcomanías), como sostienes el cubo. */
-export function netCells(scramble: string): { x: number; y: number; c: string }[] {
-  const st = applyMoves(SOLVED, scramble.replace(/\s+/g, ' ').trim());
+export function netCells(scramble: string, state?: string): { x: number; y: number; c: string }[] {
+  const st = state ?? applyMoves(SOLVED, scramble.replace(/\s+/g, ' ').trim());
   const q = frameFor(settings.v.top as Face, settings.v.front as Face);
   const out: { x: number; y: number; c: string }[] = [];
   for (let i = 0; i < 54; i++) {

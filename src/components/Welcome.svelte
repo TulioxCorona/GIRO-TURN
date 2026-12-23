@@ -47,4 +47,10 @@
   .way.main { background: var(--ok); }
   .way.main span { color: rgba(255, 255, 255, .88); }
   .way.main b { color: #fff; }
+  @media (orientation: landscape) and (max-height: 620px) {
+    .wel { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; column-gap: 28px; overflow-y: auto; padding: calc(var(--safe-t) + 16px) calc(var(--safe-r) + 24px) calc(var(--safe-b) + 16px) calc(var(--safe-l) + 24px); }
+    .logo { align-self: end; }
+    h1 { margin-top: 18px; font-size: 44px; }
+    .ways { grid-column: 2; grid-row: 1 / -1; margin: 0; align-self: center; }
+  }
 </style>

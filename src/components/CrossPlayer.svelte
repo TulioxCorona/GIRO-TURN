@@ -3,13 +3,13 @@
   import { Cube3D, frameFor } from '../lib/cube3d';
   import { currentView } from '../lib/view';
   import { stepsOf, partial, apply } from '../lib/algplay';
-  import { cross } from '../lib/cross/trainer.svelte';
+  import { shownIn } from '../lib/notation';
   import { turnClick } from '../lib/sound';
   import { settings } from '../lib/settings.svelte';
   import type { Face } from '../lib/cube-state';
 
-  /** Animación de una solución de cruz desde la mezcla, con la cruz abajo. */
-  let { start, moves, color }: { start: string; moves: string[]; color: Face } = $props();
+  /** Animación de una solución (cruz o par de F2L) desde un estado, sosteniendo el cubo como se indica. */
+  let { start, moves, hold, below = false }: { start: string; moves: string[]; hold: { top: Face; front: Face }; below?: boolean } = $props();
 
   const steps = stepsOf(moves.join(' '));
   const states = [start];
@@ -32,10 +32,8 @@
 
   onMount(() => {
     view = new Cube3D({ manual: true, preserve: true });
-    const h = cross.holdFor(color);
-    // Visto desde abajo un poco, para que se vea la cruz
-    view.setFixedView({ frame: frameFor(h.top, h.front), adjust: currentView().adjust });
-    view.turnView('v', -50);
+    view.setFixedView({ frame: frameFor(hold.top, hold.front), adjust: currentView().adjust });
+    if (below) view.turnView('v', -50); // desde abajo, para que se vea la cruz
     host.appendChild(view.canvas);
     let raf = 0;
     const loop = (now: number) => {
@@ -62,7 +60,7 @@
   <div class="stage" bind:this={host}></div>
   <div class="toks">
     {#each steps as s, k}
-      <button class="tok" class:done={k < i} class:cur={k === i && playing} onclick={() => stepTo(k)}>{cross.show(s.token, color)}</button>
+      <button class="tok" class:done={k < i} class:cur={k === i && playing} onclick={() => stepTo(k)}>{shownIn(s.token, hold.top, hold.front)}</button>
     {/each}
   </div>
   <div class="ctl">

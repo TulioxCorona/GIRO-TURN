@@ -1,6 +1,6 @@
 // Guía de giros para llevar el cubo a un estado (mezclas, armar casos).
 // Marca el giro que toca, acepta los dobles como dos cuartos, y si te equivocas te dice qué deshacer.
-import { parseMove, invertMove } from './cube-state';
+import { applyMove, parseMove, invertMove } from './cube-state';
 
 export class Guide {
   moves = $state<string[]>([]);
@@ -9,7 +9,24 @@ export class Guide {
   fixes = $state<string[]>([]);
   private halfDir = 0;
 
-  set(moves: string[]) { this.moves = moves; this.at = 0; this.half = false; this.fixes = []; }
+  /** Estado del cubo después de cada giro de la guía (si se sabe de dónde se parte). */
+  private path: string[] = [];
+
+  set(moves: string[], from?: string) {
+    this.moves = moves; this.at = 0; this.half = false; this.fixes = [];
+    this.path = from ? moves.reduce((a, m) => [...a, applyMove(a[a.length - 1], parseMove(m)!)], [from]) : [];
+  }
+
+  /**
+   * El cubo confirmó su estado y no era el esperado (se perdió un giro por Bluetooth):
+   * si está en algún punto de la guía, sigue desde ahí. Devuelve false si no está en el camino.
+   */
+  sync(state: string): boolean {
+    const i = this.path.lastIndexOf(state);
+    if (i < 0) return false;
+    this.at = i; this.half = false; this.fixes = [];
+    return true;
+  }
   get done() { return !this.fixes.length && this.at >= this.moves.length; }
 
   /** Giro que toca ahora (para la flecha del cubo 3D). */

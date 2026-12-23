@@ -4,7 +4,7 @@ App de Android para cronometrar el cubo de Rubik, hecha para el cubo inteligente
 
 ## Descargar
 
-**[Descargar Giro 0.33 (APK)](https://github.com/TulioxCorona/giro-turn/raw/main/descargas/Giro.apk)**
+**[Descargar Giro 0.34 (APK)](https://github.com/TulioxCorona/giro-turn/raw/main/descargas/Giro.apk)**
 
 1. Abre el enlace desde tu teléfono Android (Android 8 o superior).
 2. Abre el archivo descargado. Si Android lo pide, permite que tu navegador instale apps desconocidas.

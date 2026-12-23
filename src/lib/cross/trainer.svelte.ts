@@ -74,7 +74,7 @@ class CrossTrainer {
   start() {
     this.stop();
     this.running = true;
-    this.off = cube.on({ move: (m: string) => this.onMove(m), facelets: () => this.check() }) as any;
+    this.off = cube.on({ move: (m: string) => this.onMove(m), facelets: (f: string) => { if (this.phase === 'setup' && f !== this.target && !this.guide.sync(f)) { void this.prepare(); return; } this.check(); } }) as any;
     void this.next();
   }
   stop() { this.off?.(); this.off = null; this.running = false; this.phase = 'idle'; }
@@ -101,7 +101,7 @@ class CrossTrainer {
     this.computing = true;
     try {
       this.scramble = await movesBetween(SOLVED, this.target);
-      if (this.live) this.guide.set(cube.facelets === this.target ? [] : await movesBetween(cube.facelets, this.target));
+      if (this.live) { const from = cube.facelets; this.guide.set(from === this.target ? [] : await movesBetween(from, this.target), from); }
     } catch { toast.say('No pude preparar la mezcla; inténtalo otra vez'); }
     this.computing = false;
     this.phase = this.live ? 'setup' : 'inspect';
@@ -172,6 +172,12 @@ class CrossTrainer {
     else sSolved();
   }
 
+  importData(list: any) {
+    if (!Array.isArray(list)) return;
+    const have = new Set(this.history.map((h) => h.d));
+    this.history = [...this.history, ...list.filter((h) => h && typeof h.t === 'number' && typeof h.d === 'number' && !have.has(h.d))].sort((a, b) => b.d - a.d).slice(0, 500);
+    this.save();
+  }
   removeRec(i: number) { this.history = this.history.filter((_, k) => k !== i); this.save(); }
   clearAll() { this.history = []; this.save(); }
 

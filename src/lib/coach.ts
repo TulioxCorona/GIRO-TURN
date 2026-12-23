@@ -49,12 +49,12 @@ export function tipsFor(list: Analysis[]): Tip[] {
     if (layers >= 0.5) tips.push({
       phase: 'f2l', gain: f2lTime * 0.35, title: 'Estás resolviendo por capas',
       text: 'Pones primero las esquinas y luego las aristas. Meter cada esquina junto con su arista (F2L) ahorra muchos giros y es el siguiente paso para bajar tu tiempo.',
-      action: { label: 'Ver mis fases', tool: 'phases' },
+      action: { label: 'Practicar F2L', tool: 'f2l' },
     });
     else if (idle > 900) tips.push({
       phase: 'f2l', gain: idle * 0.5, title: `Pasas ${s1(idle)} s parado en el F2L`,
       text: 'Son las pausas buscando el siguiente par. Gira más lento y busca el próximo mientras metes el actual: sin pausas vas más rápido aunque muevas menos las manos.',
-      action: { label: 'Ver mis fases', tool: 'phases' },
+      action: { label: 'Practicar F2L', tool: 'f2l' },
     });
   }
 
@@ -102,7 +102,7 @@ export function tipsFor(list: Analysis[]): Tip[] {
 
   // ---------- Proporción de cada fase ----------
   const TOOL: Record<PhaseId, Tip['action']> = {
-    cross: { label: 'Practicar cruz', tool: 'cross' }, f2l: { label: 'Ver mis fases', tool: 'phases' },
+    cross: { label: 'Practicar cruz', tool: 'cross' }, f2l: { label: 'Practicar F2L', tool: 'f2l' },
     oll: { label: 'Entrenar OLL', tool: 'oll' }, pll: { label: 'Entrenar PLL', tool: 'pll' },
   };
   const HOW: Record<PhaseId, string> = {

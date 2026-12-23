@@ -45,6 +45,7 @@ const LIB: Record<PuzzleId, Section[]> = {
       ],
     },
     { id: 'cross', name: 'Cruz', intro: 'La cruz es el primer paso de CFOP. Una buena cruz se planea completa en la inspección y casi siempre se hace en 8 giros o menos (la mayoría, en 6).', cases: [] },
+    { id: 'f2l', name: 'F2L', intro: 'Las dos primeras capas: cada esquina entra junto con su arista. Es la fase más larga de CFOP, y casi todo lo que se gana está en no detenerse entre un par y otro.', cases: [] },
     { id: 'oll', name: 'OLL', intro: 'Los 57 casos para orientar la última capa en un paso.', cases: oll },
     { id: 'pll', name: 'PLL', intro: 'Los 21 casos para acomodar la última capa en un paso.', cases: pll },
   ],

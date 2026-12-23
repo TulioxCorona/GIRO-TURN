@@ -125,7 +125,7 @@
             <span class="toks">{#each sol as m}<span class="tok">{cross.show(m, r.color)}</span>{/each}</span>
             <button class="see" onclick={() => (player = player === k ? null : k)} aria-expanded={player === k}>{player === k ? 'Ocultar' : 'Ver en 3D'}</button>
           </li>
-          {#if player === k}<li class="pl">{#key k}<CrossPlayer start={r.start} moves={sol} color={r.color} />{/key}</li>{/if}
+          {#if player === k}<li class="pl">{#key k}<CrossPlayer start={r.start} moves={sol} hold={cross.holdFor(r.color)} below />{/key}</li>{/if}
         {/each}
       </ul>
       <div class="acts">
@@ -212,7 +212,7 @@
   .live { position: relative; height: 250px; background: var(--panel); border-radius: var(--r-m); overflow: hidden; flex: none; }
   .live :global(canvas) { width: 100%; height: 100%; display: block; }
   .turns { position: absolute; left: 0; right: 0; bottom: 6px; display: flex; justify-content: center; }
-  .manual { display: flex; flex-direction: column; align-items: center; gap: 10px; background: var(--panel); border-radius: var(--r-m); padding: 12px; }
+  .manual { display: flex; flex-direction: column; align-items: center; gap: 10px; background: var(--panel); border-radius: var(--r-m); padding: 12px; text-align: center; }
   .panel { position: relative; background: var(--panel); border-radius: var(--r-m); padding: 14px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; min-height: 130px; justify-content: center; }
   .step { font-weight: 650; font-size: 15px; }
   .sub { color: var(--ink-2); font-size: 14px; }
@@ -279,4 +279,11 @@
   .hl button svg { width: 18px; height: 18px; }
   .danger { width: 100%; min-height: 46px; margin-top: 12px; border-radius: var(--r-m); background: var(--panel-2); color: var(--bad); font-weight: 650; }
   .danger.sure { background: var(--bad); color: #fff; }
+  /* Horizontal: el cubo y los botones a la izquierda, lo que toca hacer a la derecha */
+  @media (orientation: landscape) and (max-height: 620px) {
+    .cross { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-rows: min-content; align-content: start; column-gap: 14px; padding-left: calc(var(--safe-l) + 14px); padding-right: calc(var(--safe-r) + 14px); }
+    .cross > :global(*) { grid-column: 1; }
+    .cross > .panel { grid-column: 2; grid-row: 1 / span 9; align-self: start; min-height: calc(100dvh - var(--safe-t) - var(--safe-b) - 18px); }
+    .live { height: calc(100dvh - var(--safe-t) - var(--safe-b) - 134px); min-height: 170px; }
+  }
 </style>

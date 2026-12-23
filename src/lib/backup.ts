@@ -24,8 +24,8 @@ const stamp = () => new Date().toISOString().slice(0, 10);
 
 export async function exportBackup(): Promise<string> {
   const data: any = await db.exportAll();
-  // Entrenador de PLL y biblioteca de algoritmos (viven fuera de la base de tiempos)
-  try { data.pll = JSON.parse(localStorage.getItem('giro.pll') || 'null'); data.oll = JSON.parse(localStorage.getItem('giro.oll') || 'null'); data.library = JSON.parse(localStorage.getItem('giro.library') || 'null'); } catch { /* sin datos */ }
+  // Entrenadores, prácticas y biblioteca de algoritmos (viven fuera de la base de tiempos)
+  try { data.pll = JSON.parse(localStorage.getItem('giro.pll') || 'null'); data.oll = JSON.parse(localStorage.getItem('giro.oll') || 'null'); data.cross = JSON.parse(localStorage.getItem('giro.cross') || 'null'); data.f2l = JSON.parse(localStorage.getItem('giro.f2l') || 'null'); data.library = JSON.parse(localStorage.getItem('giro.library') || 'null'); } catch { /* sin datos */ }
   await deliver(`giro-respaldo-${stamp()}.json`, JSON.stringify(data), 'application/json');
   return 'Respaldo listo';
 }

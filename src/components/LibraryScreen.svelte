@@ -8,13 +8,16 @@
   let trainer = $state<null | 'pll' | 'oll'>(null);
   let recog = $state<null | 'pll' | 'oll'>(null);
   let crossOpen = $state(false);
+  let f2lOpen = $state(false);
   import CrossPractice from './CrossPractice.svelte';
+  import F2lPractice from './F2lPractice.svelte';
   import RecogGame from './RecogGame.svelte';
   import { intent } from '../lib/intent.svelte';
   $effect(() => {
     if (!intent.pending || intent.pending.tool === 'phases') return;
     const { tool, ids } = intent.take()!;
     if (tool === 'cross') { sectionId = 'cross'; crossOpen = true; return; }
+    if (tool === 'f2l') { sectionId = 'f2l'; f2lOpen = true; return; }
     const kind = tool.endsWith('oll') ? 'oll' : 'pll';
     sectionId = kind;
     if (tool.startsWith('recog')) recog = kind;
@@ -80,6 +83,19 @@
       <li><b>Piensa en pares de aristas</b> que ya están juntas o a un giro de estarlo.</li>
       <li><b>Mira la solución óptima</b> al terminar; poco a poco empezarás a verlas tú.</li>
     </ul>
+  {:else if section && section.id === 'f2l'}
+    <div class="head"><h2 class="display">F2L</h2></div>
+    <button class="train" onclick={() => { f2lOpen = true; sTap(); }}>
+      <span><b>Practicar F2L</b><small>Empieza con la cruz hecha y encadena uno tras otro sin armar el cubo</small></span>
+      <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg>
+    </button>
+    <p class="intro">{section.intro}</p>
+    <ul class="tips">
+      <li><b>Ve más lento para ir más rápido.</b> Si giras sin pausas entre pares, tardas menos aunque muevas menos las manos.</li>
+      <li><b>Busca el siguiente par</b> mientras metes el actual: ese ya lo tienes en los dedos.</li>
+      <li><b>Evita girar el cubo completo.</b> Muchos pares de atrás entran bien desde donde estás.</li>
+      <li><b>Empieza por los de atrás.</b> Los de adelante los ves todo el tiempo; los de atrás no.</li>
+    </ul>
   {:else if section}
     <div class="head">
       <h2 class="display">{section.name}</h2>
@@ -125,6 +141,7 @@
 </div>
 
 {#if crossOpen}<CrossPractice onclose={() => (crossOpen = false)} />{/if}
+{#if f2lOpen}<F2lPractice onclose={() => (f2lOpen = false)} />{/if}
 {#if recog}<RecogGame t={recog === 'pll' ? pll : oll} onclose={() => (recog = null)} />{/if}
 {#if trainer}<PllTrainer t={trainer === 'pll' ? pll : oll} onclose={() => { pll.unfocus(); oll.unfocus(); trainer = null; }} />{/if}
 
