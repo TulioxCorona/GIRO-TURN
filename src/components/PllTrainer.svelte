@@ -232,6 +232,8 @@
 </Sheet>
 
 <style>
+  /* En pantallas que se desplazan, nada se encoge: lo que no cabe se ve al desplazar */
+  .trainer > :global(*) { flex-shrink: 0; }
   .trainer {
     position: fixed; inset: 0; z-index: 40; background: var(--mat);
     display: flex; flex-direction: column; gap: 10px;

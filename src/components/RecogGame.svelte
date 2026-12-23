@@ -179,6 +179,8 @@
 </div>
 
 <style>
+  /* En pantallas que se desplazan, nada se encoge: lo que no cabe se ve al desplazar */
+  .game > :global(*) { flex-shrink: 0; }
   .game { position: fixed; inset: 0; z-index: 40; background: var(--mat); display: flex; flex-direction: column; gap: 12px; padding: calc(var(--safe-t) + 6px) 16px calc(var(--safe-b) + 14px); overflow-y: auto; }
   header { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 6px; }
   .x { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; }

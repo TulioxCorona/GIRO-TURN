@@ -7,6 +7,8 @@
   import { pll, oll } from '../lib/pll/trainer.svelte';
   let trainer = $state<null | 'pll' | 'oll'>(null);
   let recog = $state<null | 'pll' | 'oll'>(null);
+  let crossOpen = $state(false);
+  import CrossPractice from './CrossPractice.svelte';
   import RecogGame from './RecogGame.svelte';
   import { PUZZLES, type PuzzleId } from '../lib/puzzles';
   import { sectionsFor, loadStore, saveStore, type AlgCase, type CaseStatus } from '../lib/library';
@@ -55,7 +57,20 @@
     </div>
   {/if}
 
-  {#if section}
+  {#if section && section.id === 'cross'}
+    <div class="head"><h2 class="display">Cruz</h2></div>
+    <button class="train" onclick={() => { crossOpen = true; sTap(); }}>
+      <span><b>Practicar cruz</b><small>Mezclas por nivel, tu tiempo y tus giros contra la solución óptima</small></span>
+      <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg>
+    </button>
+    <p class="intro">{section.intro}</p>
+    <ul class="tips">
+      <li><b>Planea toda la cruz</b> en la inspección, no solo la primera arista. Al principio, cuenta los giros con los ojos.</li>
+      <li><b>Hazla abajo.</b> Planear con la cruz abajo te deja ver el F2L desde el primer momento.</li>
+      <li><b>Piensa en pares de aristas</b> que ya están juntas o a un giro de estarlo.</li>
+      <li><b>Mira la solución óptima</b> al terminar; poco a poco empezarás a verlas tú.</li>
+    </ul>
+  {:else if section}
     <div class="head">
       <h2 class="display">{section.name}</h2>
       <span class="prog num">{known} de {section.cases.length} aprendidos</span>
@@ -99,6 +114,7 @@
   {/if}
 </div>
 
+{#if crossOpen}<CrossPractice onclose={() => (crossOpen = false)} />{/if}
 {#if recog}<RecogGame t={recog === 'pll' ? pll : oll} onclose={() => (recog = null)} />{/if}
 {#if trainer}<PllTrainer t={trainer === 'pll' ? pll : oll} onclose={() => (trainer = null)} />{/if}
 
@@ -163,6 +179,9 @@
   .favb.on { background: var(--panel-2) !important; color: var(--c-D) !important; }
   .favb.on svg { fill: var(--c-D); }
   .train { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; padding: 14px 14px 14px 16px; margin: 4px 0 10px; border-radius: var(--r-m); background: var(--ok); color: #fff; }
+  .tips { list-style: none; display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .tips li { background: var(--panel); border-radius: var(--r-m); padding: 12px 14px; color: var(--ink-2); font-size: 14px; line-height: 1.45; }
+  .tips b { color: var(--ink); }
   .recog { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; padding: 12px 14px 12px 16px; margin: -4px 0 10px; border-radius: var(--r-m); background: var(--panel); }
   .recog span { display: flex; flex-direction: column; gap: 2px; }
   .recog small { font-size: 13px; color: var(--ink-2); }

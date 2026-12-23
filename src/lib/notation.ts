@@ -46,3 +46,20 @@ export function toCubeFace(face: string): Face {
   const t = table();
   return (Object.keys(t).find((k) => t[k] === face) ?? face) as Face;
 }
+
+const frames = new Map<string, Record<string, Face>>();
+/** Como `shown`, pero sosteniendo el cubo con otro color arriba y otro al frente. */
+export function shownIn(move: string, top: Face, front: Face): string {
+  const k = top + front;
+  let t = frames.get(k);
+  if (!t) {
+    const q = frameFor(top, front);
+    t = {};
+    for (const f of ['U', 'R', 'F', 'D', 'L', 'B'] as Face[]) {
+      const v = new THREE.Vector3(...NORMAL[f]).applyQuaternion(q);
+      t[f] = DIRS.find(([, d]) => d.dot(v) > 0.5)![0];
+    }
+    frames.set(k, t);
+  }
+  return (t[move[0]] ?? move[0]) + move.slice(1);
+}

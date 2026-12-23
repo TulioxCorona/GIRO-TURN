@@ -5,7 +5,12 @@ import Cube from 'cubejs';
 
 let ready = false;
 
-self.onmessage = (e: MessageEvent<{ id: number; solve?: string; to?: string }>) => {
+self.onmessage = (e: MessageEvent<{ id: number; solve?: string; to?: string; random?: boolean }>) => {
+  if (e.data.random) {
+    // Estado al azar (como las mezclas oficiales), sin resolver nada
+    (self as any).postMessage({ id: e.data.id, scramble: Cube.random().asString() });
+    return;
+  }
   if (!ready) { Cube.initSolver(); ready = true; }
   if (e.data.solve != null && e.data.to != null) {
     // Giros m que llevan del estado C al estado T: C·m = T, o sea m = C⁻¹·T.

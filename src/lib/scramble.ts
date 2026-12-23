@@ -5,7 +5,7 @@ let seq = 0;
 const pending = new Map<number, (s: string) => void>();
 let buffer: Promise<string> | null = null;
 
-function ask(solve?: string, to?: string): Promise<string> {
+function ask(solve?: string, to?: string, random?: boolean): Promise<string> {
   if (!worker) {
     worker = new Worker();
     worker.onmessage = (e) => {
@@ -15,7 +15,7 @@ function ask(solve?: string, to?: string): Promise<string> {
     };
   }
   const id = ++seq;
-  return new Promise((res) => { pending.set(id, res); worker!.postMessage({ id, solve, to }); });
+  return new Promise((res) => { pending.set(id, res); worker!.postMessage({ id, solve, to, random }); });
 }
 
 /** Devuelve una mezcla nueva y deja la siguiente preparada. */
@@ -43,3 +43,6 @@ export async function movesBetween(from: string, to: string): Promise<string[]> 
   if (r === 'ERROR') throw new Error('estado imposible');
   return normalize(r).split(' ').filter(Boolean);
 }
+
+/** Un estado del cubo al azar (54 calcomanías). */
+export function randomState(): Promise<string> { return ask(undefined, undefined, true); }

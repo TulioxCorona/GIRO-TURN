@@ -44,6 +44,7 @@ const LIB: Record<PuzzleId, Section[]> = {
         { id: '333-b7', name: 'Acomodar aristas', alg: "R U' R U R U R U' R' U' R2", note: 'Con la arista ya buena atrás. Si giran al revés, hazlo dos veces.', diagram: { kind: 'pll', alg: "R U' R U R U R U' R' U' R2" } },
       ],
     },
+    { id: 'cross', name: 'Cruz', intro: 'La cruz es el primer paso de CFOP. Una buena cruz se planea completa en la inspección y casi siempre se hace en 8 giros o menos (la mayoría, en 6).', cases: [] },
     { id: 'oll', name: 'OLL', intro: 'Los 57 casos para orientar la última capa en un paso.', cases: oll },
     { id: 'pll', name: 'PLL', intro: 'Los 21 casos para acomodar la última capa en un paso.', cases: pll },
   ],
