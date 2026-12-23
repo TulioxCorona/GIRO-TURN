@@ -15,6 +15,7 @@
   import { fmt } from '../lib/stats';
   import { glide } from '../lib/glide';
   import { sTap } from '../lib/sound';
+  import { settings } from '../lib/settings.svelte';
   import type { Face } from '../lib/cube-state';
 
   let { onclose }: { onclose: () => void } = $props();
@@ -182,7 +183,7 @@
       <button onclick={() => f2l.again()}>Repetir esta</button>
       <button class="main" onclick={() => f2l.next()}>Siguiente</button>
     </div>
-    {#if f2l.live}<p class="tipline">También puedes pasar a la siguiente girando la capa de arriba 4 veces seguidas.</p>{/if}
+    {#if f2l.live && settings.v.fourNext}<p class="tipline">También puedes pasar a la siguiente girando una capa 4 veces seguidas.</p>{/if}
   {:else if f2l.phase === 'ready' || f2l.phase === 'solving' || f2l.phase === 'setup'}
     <button class="other" onclick={() => f2l.next()}>Otra mezcla</button>
   {/if}

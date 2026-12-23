@@ -11,6 +11,7 @@ import { OPP } from '../cross/solver';
 import { crossOk, f2lScramble, solvedPairs, type Plan } from './solver';
 import { bestFront, idleOf, reviewPairs, type PairRow, type Step } from './review';
 import { sTap, sSolved, sRecord } from '../sound';
+import { FourTurns } from '../four';
 import { fmt } from '../stats';
 import { toast } from '../toast.svelte';
 
@@ -40,7 +41,7 @@ class F2lTrainer {
   running = $state(false);
   private plan: Plan = { pairs: [], turns: 0 };
   private log: Step[] = [];
-  private tail: string[] = [];         // giros sueltos después de terminar
+  private four = new FourTurns();
   private off: (() => void) | null = null;
   private job = 0;
 
@@ -90,7 +91,7 @@ class F2lTrainer {
   async again() { this.result = null; await this.prepare(++this.job); }
 
   private async prepare(job: number) {
-    this.log = []; this.turns = 0; this.inCount = 0; this.tail = [];
+    this.log = []; this.turns = 0; this.inCount = 0;
     const word = this.scramble.join(' ');
     if (!this.live) { this.full = false; this.target = applyMoves(SOLVED, word); this.phase = 'ready'; return; }
     const from = cube.facelets;
@@ -162,10 +163,9 @@ class F2lTrainer {
     if (n === 4) this.finish(t);
   }
 
-  /** Cuatro cuartos seguidos de la capa de arriba: otra mezcla sin tocar el teléfono (y el cubo queda igual). */
+  /** Cuatro cuartos seguidos de una capa: otra mezcla sin tocar el teléfono (y el cubo queda igual). */
   private gesture(m: string) {
-    this.tail = [...this.tail, m].slice(-4);
-    if (this.tail.length === 4 && this.tail.every((x) => x === m) && m[0] === OPP[this.face]) { sTap(); void this.next(); }
+    if (settings.v.fourNext && this.four.push(m)) { sTap(); void this.next(); }
   }
 
   /** Sin cubo: tocar para empezar y para terminar. */
@@ -183,7 +183,7 @@ class F2lTrainer {
       rows: live ? reviewPairs(this.face, this.target, this.t0, this.log) : [],
       plan: this.plan, start: this.target, record,
     };
-    this.phase = 'done'; this.tail = [];
+    this.phase = 'done'; this.four.reset();
     this.history = [{ d: Date.now(), t: Math.round(time), n: this.pairs, m: this.result.turns, o: this.plan.turns, c: this.face, i: Math.round(this.result.idle) }, ...this.history].slice(0, 500);
     this.save();
     if (record) { sRecord(); toast.say(`Tu mejor ${this.pairs === 4 ? 'F2L' : this.pairs === 1 ? 'par' : `F2L de ${this.pairs} pares`}: ${fmt(time)}`); }

@@ -36,7 +36,8 @@
     let raf = 0;
     const tick = () => { now = performance.now(); raf = requestAnimationFrame(tick); };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    timer.visible = true;
+    return () => { timer.visible = false; cancelAnimationFrame(raf); };
   });
 
   let inspectLeft = $derived(15 - (now - timer.inspectAt) / 1000);
@@ -98,6 +99,11 @@
   let active = $derived(['inspecting', 'ready', 'solving', 'holding', 'armed'].includes(timer.phase));
 
   function down(e: PointerEvent) { if (!timer.smart) { e.preventDefault(); timer.press(); } }
+  /** El botón aparece bajo el dedo al soltar: el mismo toque que arrancó no debe cancelar. */
+  function cancelTap() {
+    const since = performance.now() - Math.max(timer.inspectAt, timer.phase === 'solving' ? timer.startAt : 0);
+    if (since > 400) timer.cancel();
+  }
   function up() { if (!timer.smart) timer.release(); }
 </script>
 
@@ -129,10 +135,11 @@
 
   <div
     class="pad"
+    data-swipe="on"
     class:manual={!timer.smart}
     onpointerdown={down}
     onpointerup={up}
-    onpointercancel={up}
+    onpointercancel={() => timer.abortPress()}
     role="button"
     tabindex="-1"
     aria-label="Cronómetro"
@@ -155,7 +162,8 @@
       {/if}
     {/if}
     {#if showResult}
-      <button class="next" onpointerdown={(e) => e.stopPropagation()} onclick={() => (timer.last = null)}>Siguiente mezcla</button>
+      <button class="next" onpointerdown={(e) => e.stopPropagation()} onclick={() => timer.dismiss()}>Siguiente mezcla</button>
+      {#if timer.smart && settings.v.fourNext}<p class="four">O gira una capa 4 veces seguidas</p>{/if}
       <div class="pen" onpointerdown={(e) => e.stopPropagation()} role="group">
         <button class:on={timer.last?.penalty === '+2'} onclick={() => timer.penalize('+2')}>+2</button>
         <button class:on={timer.last?.penalty === 'dnf'} onclick={() => timer.penalize('dnf')}>DNF</button>
@@ -171,7 +179,7 @@
       </div>
     {/if}
     {#if active && !live && timer.phase !== 'holding' && timer.phase !== 'armed'}
-      <button class="cancel" onpointerdown={(e) => e.stopPropagation()} onclick={() => timer.cancel()}>Cancelar intento</button>
+      <button class="cancel" onpointerdown={(e) => e.stopPropagation()} onclick={cancelTap}>Cancelar intento</button>
     {/if}
   </div>
 
@@ -203,6 +211,7 @@
   .splits { display: flex; gap: 14px; color: var(--ink-2); font-size: 15px; }
   .splits span { display: inline-flex; align-items: center; gap: 6px; }
   .splits i { width: 8px; height: 8px; border-radius: 50%; }
+  .four { order: 10; color: var(--ink-3); font-size: 13px; margin-top: -14px; }
   .top { transition: opacity .2s; }
   .focus .top, .focus .avgs { opacity: .12; }
   .live .avgs { display: none; }

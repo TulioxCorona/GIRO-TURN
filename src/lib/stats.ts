@@ -52,7 +52,7 @@ export function mean(times: number[]): number | null {
 export function bestAverage(times: number[], n: number): number | null {
   let best: number | null = null;
   for (let i = n; i <= times.length; i++) {
-    const a = averageOf(times.slice(0, i), n);
+    const a = averageOf(times.slice(i - n, i), n);
     if (a !== null && (best === null || a < best)) best = a;
   }
   return best;
@@ -60,7 +60,7 @@ export function bestAverage(times: number[], n: number): number | null {
 
 /** Ao12 móvil para cada punto (null hasta tener 12). */
 export function rolling(times: number[], n: number): (number | null)[] {
-  return times.map((_, i) => averageOf(times.slice(0, i + 1), n));
+  return times.map((_, i) => averageOf(times.slice(Math.max(0, i + 1 - n), i + 1), n));
 }
 
 export function fmt(ms: number | null | undefined, digits = 2): string {

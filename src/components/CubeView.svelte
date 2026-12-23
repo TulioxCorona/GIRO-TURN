@@ -20,13 +20,14 @@
   });
 
   // Con el giroscopio siguiendo tu mano no se compensan las capas del medio: él ya mide ese giro.
-  $effect(() => { getView().setCompensate(!(cube.gyroOn && cube.status === 'connected')); });
+  // (Solo con la vista a la mano: crear el cubo 3D al abrir la app la trababa.)
+  $effect(() => { if (active) getView().setCompensate(!(cube.gyroOn && cube.status === 'connected')); });
 
   // Al apagar el giroscopio (no al cambiar de pantalla) la vista vuelve a la inicial.
   let prevGyro = cube.gyroOn;
   $effect(() => {
     const g = cube.gyroOn;
-    if (prevGyro && !g) getView().resetOrientation();
+    if (active && prevGyro && !g) getView().resetOrientation();
     prevGyro = g;
   });
 

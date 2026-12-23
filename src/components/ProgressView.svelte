@@ -4,7 +4,7 @@
   import { settings } from '../lib/settings.svelte';
   import { eff, fmt, averageOf, type Solve } from '../lib/stats';
 
-  let all = $state<Solve[]>([]);
+  let all = $state.raw<Solve[]>([]);
   let loaded = $state(false);
   // Se recarga cuando cambian los tiempos (nueva resolución, borrar, otra sesión)
   $effect(() => {

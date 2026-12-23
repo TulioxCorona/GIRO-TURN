@@ -27,11 +27,12 @@ interface S {
   recMode: 'off' | 'solve' | 'scramble';  // grabar la vista del cubo
   recSound: boolean;     // clics de giros dentro del video
   pllAuto: boolean;      // entrenador de PLL: pasar solo al siguiente caso
+  fourNext: boolean;     // cuatro giros seguidos de una capa: siguiente mezcla
   remind: boolean;       // recordatorio diario
   remindAt: string;      // hora del recordatorio (HH:MM)
 }
 
-const defaults: S = { inspection: true, voice: true, hideTime: false, keepAwake: true, guided: true, sounds: true, replaySound: true, theme: 'tapete', top: 'U', front: 'F', dailyGoal: 20, holdMs: 300, splits: false, showNet: true, recMode: 'solve', recSound: true, pllAuto: true, remind: false, remindAt: '19:00' };
+const defaults: S = { inspection: true, voice: true, hideTime: false, keepAwake: true, guided: true, sounds: true, replaySound: true, theme: 'tapete', top: 'U', front: 'F', dailyGoal: 20, holdMs: 300, splits: false, showNet: true, recMode: 'solve', recSound: true, pllAuto: true, fourNext: true, remind: false, remindAt: '19:00' };
 
 function load(): S {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return defaults; }

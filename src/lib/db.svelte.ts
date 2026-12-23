@@ -1,5 +1,6 @@
 // Sesiones y resoluciones guardadas en el teléfono (IndexedDB). Nada sale del teléfono.
 import { get, set } from 'idb-keyval';
+import { whenIdle } from './idle';
 import { eff, type Solve, type Penalty } from './stats';
 
 import type { PuzzleId } from './puzzles';
@@ -21,32 +22,46 @@ function streakOf(days: Record<string, number>): number {
   return n;
 }
 
+const DAYS = 'giro.days';
+function loadDays(): Record<string, number> {
+  try { return JSON.parse(localStorage.getItem(DAYS) || '{}') || {}; } catch { return {}; }
+}
+
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 class Db {
   sessions = $state<Session[]>([]);
   current = $state('');
-  solves = $state<Solve[]>([]);   // de la sesión actual, de la más vieja a la más nueva
+  /**
+   * De la sesión actual, de la más vieja a la más nueva. Va "raw": cada resolución trae miles de números
+   * (giros y giroscopio) y vigilarlos uno por uno trababa la app varios segundos al abrir y al guardar.
+   * Nunca se modifican por dentro: siempre se reemplaza la lista.
+   */
+  solves = $state.raw<Solve[]>([]);
   loaded = $state(false);
 
   times = $derived(this.solves.map(eff));
 
   /** Fechas (día local) con al menos una resolución, de todas las sesiones. */
-  days = $state<Record<string, number>>({});
+  days = $state.raw<Record<string, number>>(loadDays());
   todayCount = $derived(this.days[dayKey(Date.now())] ?? 0);
   streak = $derived(streakOf(this.days));
 
   /** Todas las resoluciones de todas las sesiones, de la más vieja a la más nueva. */
   async loadAll(): Promise<Solve[]> {
     const all: Solve[] = [];
-    for (const s of this.sessions) all.push(...(s.id === this.current ? $state.snapshot(this.solves) : (await get<Solve[]>('solves:' + s.id)) || []));
+    for (const s of this.sessions) { const xs = s.id === this.current ? this.solves : (await get<Solve[]>('solves:' + s.id)) || []; for (const x of xs) all.push(x); }
     return all.sort((a, b) => a.date - b.date);
   }
 
   private async refreshDays() {
     const d: Record<string, number> = {};
     for (const s of await this.loadAll()) d[dayKey(s.date)] = (d[dayKey(s.date)] ?? 0) + 1;
+    this.setDays(d);
+  }
+  private setDays(d: Record<string, number>) {
     this.days = d;
+    try { localStorage.setItem(DAYS, JSON.stringify(d)); } catch { /* sin espacio: se recalcula al abrir */ }
   }
 
   async load() {
@@ -58,8 +73,9 @@ class Db {
     this.sessions = sessions;
     const cur = (await get<string>('current')) || sessions[0].id;
     await this.open(sessions.some((s) => s.id === cur) ? cur : sessions[0].id);
-    await this.refreshDays();
     this.loaded = true;
+    // El conteo por día ya se tiene de la última vez; se confirma cuando la app esté libre
+    whenIdle(() => void this.refreshDays(), 900);
   }
 
   async open(id: string) {
@@ -69,15 +85,15 @@ class Db {
   }
 
   private async save() {
-    await set('solves:' + this.current, $state.snapshot(this.solves));
+    await set('solves:' + this.current, this.solves);
   }
 
   async add(s: Omit<Solve, 'id' | 'session'>): Promise<Solve> {
-    const solve: Solve = { ...s, id: uid(), session: this.current };
+    const solve: Solve = { ...($state.snapshot(s) as typeof s), id: uid(), session: this.current };
     this.solves = [...this.solves, solve];
     await this.save();
     const k = dayKey(solve.date);
-    this.days = { ...this.days, [k]: (this.days[k] ?? 0) + 1 };
+    this.setDays({ ...this.days, [k]: (this.days[k] ?? 0) + 1 });
     return solve;
   }
 
@@ -92,7 +108,7 @@ class Db {
     await this.save();
     if (gone) {
       const k = dayKey(gone.date);
-      this.days = { ...this.days, [k]: Math.max(0, (this.days[k] ?? 1) - 1) };
+      this.setDays({ ...this.days, [k]: Math.max(0, (this.days[k] ?? 1) - 1) });
     }
   }
 

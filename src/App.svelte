@@ -1,5 +1,7 @@
 <script lang="ts">
   import { glide } from './lib/glide';
+  import { swipe } from './lib/swipe';
+  import { whenIdle } from './lib/idle';
   import { reschedule } from './lib/reminder';
   // Cada resolución nueva reprograma el recordatorio (si hoy ya cumpliste la meta, se quita el de hoy)
   $effect(() => { db.todayCount; reschedule(); });
@@ -34,6 +36,17 @@
   const ORDER: Tab[] = ['inicio', 'cubo', 'timer', 'stats', 'algs'];
   let dir = $state(1);
   function go(t: Tab) { if (tab !== t) { sTab(); dir = ORDER.indexOf(t) >= ORDER.indexOf(tab) ? 1 : -1; } tab = t; }
+
+  // Deslizar de lado cambia de pestaña, menos con el tiempo corriendo
+  const near = (d: 1 | -1) => ORDER[ORDER.indexOf(tab) + d];
+  let appEl: HTMLDivElement;
+  const swiping = {
+    allowed: () => !welcome && !(tab === 'timer' && timer.busy),
+    has: (d: 1 | -1) => !!near(d),
+    go: (d: 1 | -1) => { const t = near(d); if (t) go(t); },
+    pane: () => appEl.querySelector<HTMLElement>(':scope > .pane:not(.hidden)'),
+    claim: () => timer.abortPress(),
+  };
 
   // Un consejo pidió abrir una herramienta: se cambia a su pestaña y ella la abre
   $effect(() => { const p = intent.pending; if (p) untrack(() => go(p.tool === 'phases' ? 'stats' : 'algs')); });
@@ -91,6 +104,8 @@
     cube.demoSource = () => (timer.phase === 'scrambling' ? timer.scramble : '');
     db.load().then(() => { timer.init(); reschedule(); });
     cube.autoConnect();
+    // El cubo 3D se prepara cuando la app ya respondió, para que la pestaña Cubo abra sin espera
+    whenIdle(() => getView(), 1800, 4000);
     // Botón atrás de Android: primero cierra lo que esté abierto.
     const sub = CapApp.addListener('backButton', () => {
       if (scanOpen) scanOpen = false;
@@ -104,7 +119,7 @@
   });
 </script>
 
-<div class="app" style="--dir: {dir}">
+<div class="app" style="--dir: {dir}" bind:this={appEl} use:swipe={swiping}>
   <header>
     <button class="who" onclick={() => live && (detailsOpen = true)} disabled={!live}>
       <span class="dot" data-s={cube.status}></span>

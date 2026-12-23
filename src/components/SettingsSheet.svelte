@@ -44,6 +44,7 @@
   const rows = [
     { k: 'inspection', t: 'Inspección de 15 segundos', d: 'Como en competencia: después de 15 s es +2 y después de 17 s es DNF.' },
     { k: 'voice', t: 'Avisos a los 8 y 12 segundos', d: 'Usa la voz del teléfono. Si no hay voz en español, suena un tono.' },
+    { k: 'fourNext', t: 'Siguiente con 4 giros', d: 'Con tu cubo conectado: al terminar, gira una capa 4 veces seguidas y pasas a la siguiente mezcla sin tocar la pantalla. También en la práctica de F2L.' },
     { k: 'splits', t: 'Marcar fases con toques', d: 'Sin cubo: toca al terminar la cruz, el F2L y la OLL; el cuarto toque detiene el tiempo.' },
     { k: 'showNet', t: 'Dibujo de la mezcla', d: 'Sin cubo: muestra cómo debe quedar tu cubo al mezclarlo.' },
     { k: 'hideTime', t: 'Ocultar el tiempo al resolver', d: 'Solo lo ves al terminar, para no distraerte.' },

@@ -26,6 +26,8 @@ const PERM: number[][] = MOVES.map((m) => {
   return to;
 });
 
+const FLAT = Uint8Array.from(PERM.flat());
+
 export const OPP: Record<Face, Face> = { U: 'D', D: 'U', R: 'L', L: 'R', F: 'B', B: 'F' };
 
 interface Table { goal: number[]; pieces: Face[]; dist: Uint8Array }
@@ -44,18 +46,19 @@ function tableFor(x: Face): Table {
     if (SOLVED[FACELET[id]] === x) { pieces.push(SOLVED[FACELET[other(id)]] as Face); goal.push(id); }
   }
   const dist = new Uint8Array(331776).fill(255);
-  let frontier = [enc(goal)];
-  dist[frontier[0]] = 0;
-  for (let d = 0; frontier.length; d++) {
-    const next: number[] = [];
-    for (const n of frontier) {
-      const s = dec(n);
-      for (const p of PERM) {
-        const k = enc([p[s[0]], p[s[1]], p[s[2]], p[s[3]]]);
-        if (dist[k] === 255) { dist[k] = d + 1; next.push(k); }
-      }
+  // Una sola cola con los 190 080 estados posibles; los cuatro lugares se sacan de la clave sin crear listas
+  const queue = new Int32Array(190080);
+  let head = 0, tail = 1;
+  queue[0] = enc(goal);
+  dist[queue[0]] = 0;
+  while (head < tail) {
+    const n = queue[head++], d = dist[n] + 1;
+    const e = n % 24, c = ((n / 24) | 0) % 24, b = ((n / 576) | 0) % 24, a = (n / 13824) | 0;
+    for (let m = 0; m < 18; m++) {
+      const o = m * 24;
+      const k = ((FLAT[o + a] * 24 + FLAT[o + b]) * 24 + FLAT[o + c]) * 24 + FLAT[o + e];
+      if (dist[k] === 255) { dist[k] = d; queue[tail++] = k; }
     }
-    frontier = next;
   }
   t = { goal, pieces, dist };
   tables.set(x, t);

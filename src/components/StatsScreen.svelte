@@ -29,7 +29,16 @@
   ]);
   let session = $derived(db.sessions.find((s) => s.id === db.current));
   let list = $derived([...db.solves].reverse());
-  const day = (d: number) => new Date(d).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
+  const dayFmt = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short' });
+  const day = (d: number) => dayFmt.format(d);
+  // La lista se pinta por partes: con cientos de tiempos, hacerlo de golpe trababa el cambio de pestaña
+  let show = $state(30);
+  $effect(() => { db.current; show = 30; });
+  function more(el: HTMLElement) {
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) show += 40; }, { rootMargin: '900px' });
+    io.observe(el);
+    return { destroy: () => io.disconnect() };
+  }
 </script>
 
 <div class="screen">
@@ -77,7 +86,7 @@
     <div class="chart"><TimesChart times={t} /></div>
 
     <ol class="list">
-      {#each list as s, i (s.id)}
+      {#each list.slice(0, show) as s, i (s.id)}
         <li>
           <button onclick={() => (open = s)}>
             <span class="n num">{list.length - i}</span>
@@ -88,6 +97,7 @@
         </li>
       {/each}
     </ol>
+    {#if show < list.length}{#key show}<div class="more" use:more></div>{/key}{/if}
   {/if}
 </div>
 
@@ -115,6 +125,7 @@
   .avgs tbody tr + tr { border-top: 1px solid var(--line); }
   .chart { background: var(--panel); border-radius: var(--r-m); padding: 12px 12px 8px; margin-bottom: 16px; }
   .list { list-style: none; }
+  .more { height: 52px; }
   .list button {
     width: 100%; min-height: 52px; display: grid; grid-template-columns: 44px 1fr auto auto; align-items: center; gap: 10px;
     text-align: left; border-bottom: 1px solid var(--line); padding: 0 4px;

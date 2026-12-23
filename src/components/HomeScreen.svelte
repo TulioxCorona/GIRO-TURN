@@ -1,4 +1,11 @@
+<script lang="ts" module>
+  import type { Analysis } from '../lib/cfop/analysis';
+  /** Lo último que se analizó, para que al volver a Inicio aparezca al instante. */
+  let lastRecent: Analysis[] | null = null;
+</script>
+
 <script lang="ts">
+  import { idleEach } from '../lib/idle';
   import { db } from '../lib/db.svelte';
   import { cube } from '../lib/cube.svelte';
   import { settings } from '../lib/settings.svelte';
@@ -45,8 +52,15 @@
   });
 
   // Consejo del día: lo que más tiempo te haría ganar según tus últimas resoluciones
-  let recent = $derived(usable(db.solves, 25));
-  let tip = $derived(tipsFor(recent)[0] ?? null);
+  // (se analiza de a poco para no trabar la pantalla; lo ya analizado se queda guardado)
+  let recent = $state.raw<Analysis[] | null>(lastRecent);
+  $effect(() => {
+    const list = db.solves;
+    if (!db.loaded) return;
+    let left = 25;
+    return idleEach([...list].reverse(), (s) => { if (usable([s], 1).length) left--; return left > 0; }, () => { recent = lastRecent = usable(list, 25); });
+  });
+  let tip = $derived(recent ? tipsFor(recent)[0] ?? null : null);
 
   let cubeLive = $derived(cube.status === 'connected' || cube.status === 'demo');
 </script>
@@ -82,9 +96,9 @@
       <h2>Para bajar tu tiempo</h2>
       <TipCard {tip} />
     </div>
-  {:else if recent.length >= MIN_SOLVES}
+  {:else if recent && recent.length >= MIN_SOLVES}
     <p class="even">Tus fases están equilibradas: ninguna te está frenando más que las otras.</p>
-  {:else if recent.length}
+  {:else if recent?.length}
     <p class="even">{MIN_SOLVES - recent.length === 1 ? 'Falta 1 resolución' : `Faltan ${MIN_SOLVES - recent.length} resoluciones`} para decirte en qué fase puedes bajar más.</p>
   {/if}
 

@@ -14,6 +14,7 @@ import { eff, fmt, averageOf, bestAverage } from './stats';
 import { toast } from './toast.svelte';
 import { chooseTimes } from './timing';
 import type { Solve, Penalty } from './stats';
+import { FourTurns } from './four';
 
 export type Phase =
   | 'loading'      // generando la mezcla
@@ -39,7 +40,7 @@ class Timer {
   inspectAt = $state(0);
   /** Sin cubo: tiempos marcados de las fases en curso. */
   splits = $state<number[]>([]);
-  last = $state<Solve | null>(null);
+  last = $state.raw<Solve | null>(null);
   warnUnsolved = $state(false);
 
   private target = '';
@@ -91,6 +92,7 @@ class Timer {
     this.target = db.puzzle === '333' ? applyMoves(cube.facelets, s) : '';
     this.warnUnsolved = this.smart && cube.facelets !== SOLVED;
     this.phase = 'scrambling';
+    if (this.skipResult) { this.skipResult = false; this.dismiss(); }
   }
 
   /** El cubo ya está mezclado de otra forma: pasar directo a resolver. */
@@ -214,8 +216,26 @@ class Timer {
 
   // ---------- Con el cubo inteligente ----------
 
+  /** La pantalla del cronómetro está a la vista (el gesto de siguiente solo cuenta ahí). */
+  visible = false;
+  private four = new FourTurns();
+  private skipResult = false;
+  /** Quita el resultado y deja la siguiente mezcla lista para empezar desde como está el cubo. */
+  dismiss() {
+    this.last = null;
+    if (this.phase !== 'scrambling') return;
+    this.guide = { tokens: this.guide.tokens, idx: 0, half: null, fixes: [] };
+    if (this.smart) { this.target = applyMoves(cube.facelets, this.scramble); this.warnUnsolved = cube.facelets !== SOLVED; }
+  }
+
   private onMove(m: string, next: string, e: MoveEntry) {
     if (!this.smart) return;
+    // Con el resultado en pantalla: cuatro giros seguidos de la misma capa pasan a la siguiente mezcla
+    if (settings.v.fourNext && this.visible && (this.phase === 'loading' || (this.phase === 'scrambling' && this.last)) && this.four.push(m, e.t)) {
+      sTap();
+      if (this.phase === 'loading') this.skipResult = true;   // aún se está guardando
+      else { this.dismiss(); return; }
+    }
     switch (this.phase) {
       case 'scrambling':
         this.guideMove(m, next);
@@ -296,6 +316,7 @@ class Timer {
     if (this.phase !== 'solving') return;
     if (this.waitLate) { clearTimeout(this.waitLate); this.waitLate = null; }
     this.phase = 'loading';
+    this.four.reset(); this.skipResult = false;
     const fitted = cubeTimestampLinearFit(
       this.solveMoves.map((x) => ({ face: 0, direction: 0, move: x.move, cubeTimestamp: x.cubeTs, localTimestamp: x.localTs })) as any,
     );
@@ -353,7 +374,8 @@ class Timer {
       this.finish(t, [], this.inspectionPenalty);
       return;
     }
-    if (this.phase === 'scrambling' && (settings.v.inspection || comp.active)) { this.startInspection(); return; }
+    // La inspección empieza al soltar, para que deslizar de lado no la dispare
+    if (this.phase === 'scrambling' && (settings.v.inspection || comp.active)) { this.tapped = true; return; }
     if (this.phase === 'scrambling' || this.phase === 'inspecting' || this.phase === 'ready') {
       const from = this.phase;
       this.phase = 'holding';
@@ -364,8 +386,19 @@ class Timer {
   }
   private backTo: Phase = 'scrambling';
 
+  private tapped = false;
+  /** Hay un intento en curso: no se cambia de pantalla por accidente. */
+  get busy() { return this.phase === 'inspecting' || this.phase === 'ready' || this.phase === 'solving' || this.phase === 'armed' && settings.v.holdMs > 0; }
+  /** El toque resultó ser un deslizamiento: no arranca nada. */
+  abortPress() {
+    this.tapped = false;
+    if (this.holdTimer) clearTimeout(this.holdTimer);
+    if (this.phase === 'holding' || this.phase === 'armed') this.phase = this.backTo;
+  }
+
   release() {
     if (this.smart) return;
+    if (this.tapped) { this.tapped = false; if (this.phase === 'scrambling') this.startInspection(); return; }
     if (this.holdTimer) clearTimeout(this.holdTimer);
     if (this.phase === 'armed') {
       this.stopInspectTimer();
