@@ -41,7 +41,7 @@
   async function exportAll() {
     const out: { caso: string; modo: string; t: number; d: number; alg: string }[] = [];
     for (const m of ['single', 'chain'] as Mode[]) for (const id of t.ids) for (const r of t.entriesOf(id, m))
-      out.push({ caso: id, modo: m === 'single' ? 'Uno por uno' : 'Seguidos', t: r.t, d: r.d, alg: t.optionsOf(id)[r.a] ?? t.optionsOf(id)[0] });
+      out.push({ caso: id, modo: m === 'single' ? 'Uno por uno' : 'Seguidos', t: r.t, d: r.d, alg: t.algByKey(id, r.a) });
     if (!out.length) { toast.say('Aún no hay tiempos para exportar'); return; }
     try { await exportPllCsv(out); } catch { toast.say('No se pudo exportar'); }
   }
@@ -71,7 +71,7 @@
         {#each rows as r (r.i + '-' + r.d)}
           <li class:best={r.t === best}>
             <b class="num">{fmt(r.t)}</b>
-            <span><small>{when(r.d)}</small>{#if t.optionsOf(caseId).length > 1}<small class="alg">Algoritmo {r.a + 1}</small>{/if}</span>
+            <span><small>{when(r.d)}</small>{#if t.optionsOf(caseId).length > 1 || r.a}<small class="alg">{t.algByKey(caseId, r.a)}{t.isDeleted(caseId, r.a) ? ' (borrado)' : ''}</small>{/if}</span>
             <button onclick={() => del(r.i)} aria-label="Borrar {fmt(r.t)}">
               <svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" /></svg>
             </button>

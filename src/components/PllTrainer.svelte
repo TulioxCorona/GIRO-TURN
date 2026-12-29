@@ -16,6 +16,7 @@
   import { sTap } from '../lib/sound';
   import ViewTurns from './ViewTurns.svelte';
   import PllTimes from './PllTimes.svelte';
+  import AlgPicker from './AlgPicker.svelte';
   let timesOpen = $state(false);
 
   let { onclose, t }: { onclose: () => void; t: Trainer } = $props();
@@ -56,12 +57,11 @@
   function exMove(e: PointerEvent) { if (!dragging || !ex) return; ex.dragBy(e.clientX - px, e.clientY - py); px = e.clientX; py = e.clientY; drawEx(); }
   function exReset() { if (!ex) return; ex.setFixedView(currentView()); drawEx(); }
   function drawEx() { ex?.renderPose(t.cubeCase(), [], undefined, undefined); }
-  $effect(() => { t.caseId; t.store.fav; settings.v.top; settings.v.front; drawEx(); });
+  $effect(() => { t.caseId; t.store.fav; t.store.mine; settings.v.top; settings.v.front; drawEx(); });
 
   let elapsed = $derived(t.phase === 'solving' ? now - t.t0 : t.lastTime ?? 0);
   let alg = $derived(t.algOf(t.caseId));
   let opts = $derived(t.optionsOf(t.caseId));
-  let favIdx = $derived(t.algIndex(t.caseId));
   let best = $derived(t.bestOf(t.caseId));
   let avg = $derived(t.avgOf(t.caseId));
 
@@ -180,17 +180,7 @@
       <svg viewBox="0 0 24 24" class:up={showAlts}><path d="M7 10l5 5 5-5" /></svg>
     </button>
     {#if showAlts}
-      <ul>
-        {#each opts as a, i}
-          <li>
-            <button class:on={favIdx === i} onclick={() => t.setFav(t.caseId, i)} aria-pressed={favIdx === i}>
-              <span class="radio"></span>
-              <code>{a}</code>
-              {#if favIdx === i}<small>El que uso</small>{/if}
-            </button>
-          </li>
-        {/each}
-      </ul>
+      <AlgPicker {t} id={t.caseId} />
     {/if}
     <button class="skip" onclick={() => t.skip()}>Saltar este caso</button>
   </div>
@@ -248,8 +238,8 @@
   .seg button { min-height: 38px; border-radius: 999px; font-weight: 650; font-size: 14px; color: var(--ink-2); }
   .seg button.on { background: var(--ink); color: var(--mat-deep); }
 
-  .caseRow { display: flex; align-items: center; gap: 8px; }
-  .cname { flex: 1; }
+  .caseRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+  .cname { flex: 1 0 auto; max-width: 100%; }
   .cname { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .cname b { font-size: 28px; line-height: 1; }
   .cname em { font-style: normal; font-size: 16px; color: var(--ink-2); font-weight: 650; }
@@ -293,13 +283,6 @@
   .algs { display: flex; flex-direction: column; gap: 6px; }
   .altbtn { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 12px; border-radius: var(--r-m); background: var(--panel); font-weight: 650; font-size: 14px; }
   .altbtn svg.up { transform: rotate(180deg); }
-  ul { list-style: none; display: flex; flex-direction: column; gap: 4px; }
-  li button { width: 100%; display: grid; grid-template-columns: 20px 1fr; align-items: center; gap: 4px 10px; text-align: left; padding: 10px 12px; border-radius: var(--r-m); background: var(--panel); }
-  li button.on { box-shadow: inset 0 0 0 2px var(--ok); }
-  .radio { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--ink-3); }
-  li button.on .radio { box-shadow: inset 0 0 0 5px var(--ok); }
-  code { font-family: inherit; font-size: 14px; line-height: 1.45; word-spacing: 2px; }
-  li small { grid-column: 2; color: var(--ok); font-size: 12px; font-weight: 650; }
   .skip { align-self: center; min-height: 40px; padding: 0 14px; color: var(--ink-2); font-size: 14px; }
 
   .quick { display: flex; gap: 6px; margin-bottom: 10px; }

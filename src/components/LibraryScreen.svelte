@@ -12,6 +12,8 @@
   import CrossPractice from './CrossPractice.svelte';
   import F2lPractice from './F2lPractice.svelte';
   import RecogGame from './RecogGame.svelte';
+  import AlgPicker from './AlgPicker.svelte';
+  import { algEdit } from '../lib/algedit.svelte';
   import { intent } from '../lib/intent.svelte';
   $effect(() => {
     if (!intent.pending || intent.pending.tool === 'phases') return;
@@ -31,7 +33,17 @@
   let sections = $derived(sectionsFor(puzzle));
   let sectionId = $state('');
   let section = $derived(sections.find((s) => s.id === sectionId) ?? sections[0]);
-  type Filter = 'all' | 'learning' | 'known' | 'fav';
+  /** En OLL y PLL cada caso tiene varios algoritmos (el entrenador guarda cuál usas y los tuyos). */
+  const own = (c: AlgCase) => {
+    const m = /^333-(oll|pll)-(.+)$/.exec(c.id);
+    return m ? { t: m[1] === 'pll' ? pll : oll, id: m[2] } : null;
+  };
+  const algOf = (c: AlgCase) => { const o = own(c); return o ? o.t.algOf(o.id) : c.alg; };
+  const picOf = (c: AlgCase) => { const o = own(c); return o ? { kind: o.t.cfg.kind, alg: algOf(c) } as AlgCase['diagram'] : c.diagram; };
+  const mine = (c: AlgCase) => { const o = own(c); return !!o && o.t.hasMine(o.id); };
+  let two = $derived(section?.id === 'oll' || section?.id === 'pll');
+
+  type Filter = 'all' | 'learning' | 'known' | 'fav' | 'mine';
   let filter = $state<Filter>('all');
   let store = $state(loadStore());
   let open = $state<AlgCase | null>(null);
@@ -53,10 +65,10 @@
   }
 
   let cases = $derived((section?.cases ?? []).filter((c) =>
-    filter === 'all' || (filter === 'fav' ? fav(c.id) : status(c.id) === filter)));
+    filter === 'all' || (filter === 'mine' ? !two || mine(c) : filter === 'fav' ? fav(c.id) : status(c.id) === filter)));
   let known = $derived((section?.cases ?? []).filter((c) => status(c.id) === 'known').length);
   const FILTERS: { id: Filter; t: string }[] = [
-    { id: 'all', t: 'Todos' }, { id: 'learning', t: 'Aprendiendo' }, { id: 'known', t: 'Me los sé' }, { id: 'fav', t: 'Favoritos' },
+    { id: 'all', t: 'Todos' }, { id: 'learning', t: 'Aprendiendo' }, { id: 'known', t: 'Me los sé' }, { id: 'fav', t: 'Favoritos' }, { id: 'mine', t: 'Con los míos' },
   ];
   const verified = (p: PuzzleId) => p === '333' || p === '222';
 </script>
@@ -113,24 +125,30 @@
       </button>
     {/if}
     {#if section.intro}<p class="intro">{section.intro}</p>{/if}
+    {#if two}
+      <button class="note1" onclick={() => { algEdit.add(null, null, (t, id) => { sectionId = t.cfg.kind; open = sections.find((s) => s.id === t.cfg.kind)?.cases.find((c) => c.id === t.cfg.lib + id) ?? null; }); sTap(); }}>
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>Anotar un algoritmo mío
+      </button>
+    {/if}
 
     <div class="filters">
-      {#each FILTERS as f}
+      {#each FILTERS.filter((f) => f.id !== 'mine' || two) as f}
         <button class:on={filter === f.id} onclick={() => (filter = f.id)}>{f.t}</button>
       {/each}
     </div>
 
     {#if !cases.length}
-      <p class="empty">Ningún caso con este filtro todavía.</p>
+      <p class="empty">{filter === 'mine' ? 'Aún no has anotado ninguno. Escríbelo y la app reconoce de qué caso es.' : 'Ningún caso con este filtro todavía.'}</p>
     {/if}
     <ul class="list">
       {#each cases as c (c.id)}
         <li class:known={status(c.id) === 'known'}>
           <button class="card" onclick={() => (open = c)}>
-            <LibDiagram d={c.diagram} size={58} />
+            <LibDiagram d={picOf(c)} size={58} />
             <span class="txt">
               <b>{c.name}{#if fav(c.id)}<svg class="star" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z" /></svg>{/if}</b>
-              <code>{c.alg}</code>
+              <code>{algOf(c)}</code>
+              {#if own(c)?.t.usesMine(own(c)!.id)}<small class="minet">Mío</small>{/if}
             </span>
             {#if status(c.id)}<span class="badge" class:k={status(c.id) === 'known'}>{status(c.id) === 'known' ? 'Me lo sé' : 'Aprendiendo'}</span>{/if}
           </button>
@@ -148,12 +166,17 @@
 <Sheet open={!!open} onclose={() => (open = null)} title={open?.name ?? ''}>
   {#if open}
     {#if puzzle === '333'}
-      {#key open.id}<CasePlayer alg={open.alg} />{/key}
+      {#key open.id + algOf(open)}<CasePlayer alg={algOf(open)} />{/key}
     {:else}
       <div class="bigd"><LibDiagram d={open.diagram} size={150} /></div>
       <p class="alg">{open.alg}</p>
     {/if}
     {#if open.note}<p class="note">{open.note}</p>{/if}
+    {#if own(open)}
+      {@const o = own(open)!}
+      <h3 class="ah">Algoritmos</h3>
+      <AlgPicker t={o.t} id={o.id} onsheet />
+    {/if}
     <div class="acts">
       <button class:on={status(open.id) === 'learning'} onclick={() => setStatus(open!.id, 'learning')}>Aprendiendo</button>
       <button class:on={status(open.id) === 'known'} class:k={status(open.id) === 'known'} onclick={() => setStatus(open!.id, 'known')}>Me lo sé</button>
@@ -183,6 +206,10 @@
   .filters { display: flex; gap: 6px; margin: 14px 0 10px; overflow-x: auto; scrollbar-width: none; }
   .filters button { flex: 0 0 auto; min-height: 34px; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line); }
   .filters button.on { background: var(--panel-2); color: var(--ink); box-shadow: none; }
+  .minet { font-size: 12px; font-weight: 650; color: var(--ok); }
+  .ah { font-size: 15px; margin: 18px 0 8px; }
+  .note1 { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; margin-top: 12px; border-radius: var(--r-m); box-shadow: inset 0 0 0 1.5px var(--line); font-size: 14.5px; font-weight: 650; }
+  .note1 svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
   .empty { color: var(--ink-3); font-size: 14px; padding: 20px 0; }
   .list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
   .card { width: 100%; display: grid; grid-template-columns: 58px 1fr auto; gap: 12px; align-items: center; text-align: left; background: var(--panel); border-radius: var(--r-m); padding: 10px 12px; }

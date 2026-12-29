@@ -1,6 +1,8 @@
 <script lang="ts">
   import { glide } from './lib/glide';
   import { swipe } from './lib/swipe';
+  import AlgEditor from './components/AlgEditor.svelte';
+  import { algEdit } from './lib/algedit.svelte';
   import { whenIdle } from './lib/idle';
   import { reschedule } from './lib/reminder';
   // Cada resolución nueva reprograma el recordatorio (si hoy ya cumpliste la meta, se quita el de hoy)
@@ -108,7 +110,8 @@
     whenIdle(() => getView(), 1800, 4000);
     // Botón atrás de Android: primero cierra lo que esté abierto.
     const sub = CapApp.addListener('backButton', () => {
-      if (scanOpen) scanOpen = false;
+      if (algEdit.open) algEdit.close();
+      else if (scanOpen) scanOpen = false;
       else if (detailsOpen) detailsOpen = false;
       else if (settingsOpen) settingsOpen = false;
       else if (tab !== 'inicio') tab = 'inicio';
@@ -218,6 +221,7 @@
 </div>
 
 {#if welcome}<Welcome onpick={picked} />{/if}
+<AlgEditor />
 <ScanSheet open={scanOpen} onclose={() => (scanOpen = false)} />
 <DetailsSheet open={detailsOpen} onclose={() => (detailsOpen = false)} />
 <SettingsSheet open={settingsOpen} onclose={() => (settingsOpen = false)} onmessage={say} />

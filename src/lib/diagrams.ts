@@ -1,9 +1,11 @@
 // Cálculos para dibujar casos de 3x3 y 2x2 a partir del algoritmo.
 import { SOLVED } from './cube-state';
-import { applyAlg, invertAlg, CUBIES } from './cfop/engine';
-import { withTop, ollPattern } from './cfop/cases';
+import { CUBIES } from './cfop/engine';
+import { ollPattern } from './cfop/cases';
+import { caseFor } from './pll/core';
 
-const caseState = (alg: string) => withTop(applyAlg(SOLVED, invertAlg(alg)), SOLVED[4]);
+// Con los centros en su lugar: un algoritmo con rotaciones (y, x) se dibuja como lo sostienes antes de empezar
+const caseState = caseFor;
 
 /** 21 valores: 9 de arriba y 3 por lado (F, R, B, L). */
 export function ollOf(alg: string): boolean[] { return ollPattern(caseState(alg)); }
@@ -16,6 +18,13 @@ const cell = (pos: number[]) => (pos[2] + 1) * 3 + (pos[0] + 1);
  * Una pieza en `desde` termina en `hacia` al hacer el algoritmo.
  */
 export function arrowsOf(alg: string, layer = 1): [number, number][] {
+  // Si el algoritmo no termina alineado, las flechas se hacen con el giro de arriba que falta: así solo
+  // aparecen las piezas que de verdad cambian de lugar
+  let best = arrowsFor(alg, layer);
+  if (layer === 1) for (const u of ['U', 'U2', "U'"]) { const a = arrowsFor(`${alg} ${u}`, layer); if (a.length < best.length) best = a; }
+  return best;
+}
+function arrowsFor(alg: string, layer: number): [number, number][] {
   const s = caseState(alg);
   const out: [number, number][] = [];
   const colors = (st: string, stickers: number[]) => stickers.map((i) => st[i]).sort().join('');

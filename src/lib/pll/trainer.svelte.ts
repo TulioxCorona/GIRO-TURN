@@ -18,6 +18,7 @@ import { OLL_OPTIONS } from './oll-options';
 import { OLL_NAMES } from '../cfop/cases';
 import { shown } from '../notation';
 import { isPurePll } from './core';
+import { readAlg, sameAlg, solves } from './custom';
 
 /** Qué se entrena: PLL u OLL. */
 export interface TrainerCfg {
@@ -44,12 +45,18 @@ export type Phase = 'idle' | 'setup' | 'ready' | 'solving' | 'done';
 
 /** Un tiempo del entrenador: ms, fecha y cuál de los algoritmos usaste. */
 export interface Rec { t: number; d: number; a: number }
-interface Store { fav: Record<string, number>; times: Record<string, Rec[]>; chain: Record<string, Rec[]> }
+/**
+ * Un algoritmo tuyo. `k` lo identifica para siempre (los de la app usan su posición, 0-99; los tuyos, de 100
+ * en adelante), así tus tiempos siguen ligados al correcto aunque borres otro. `x`: borrado, pero con tiempos.
+ */
+export interface Mine { k: number; alg: string; x?: true }
+export interface Option { k: number; alg: string; mine: boolean }
+interface Store { fav: Record<string, number>; times: Record<string, Rec[]>; chain: Record<string, Rec[]>; mine: Record<string, Mine[]> }
 // Las versiones anteriores guardaban solo números
 const fix = (m: Record<string, any[]>) => Object.fromEntries(Object.entries(m ?? {}).map(([k, v]) => [k, v.map((x: any) => (typeof x === 'number' ? { t: x, d: 0, a: 0 } : x))]));
 function load(key: string): Store {
-  try { const r = { fav: {}, times: {}, chain: {}, ...JSON.parse(localStorage.getItem(key) || '{}') }; return { ...r, times: fix(r.times), chain: fix(r.chain) }; }
-  catch { return { fav: {}, times: {}, chain: {} }; }
+  try { const r = { fav: {}, times: {}, chain: {}, mine: {}, ...JSON.parse(localStorage.getItem(key) || '{}') }; return { ...r, times: fix(r.times), chain: fix(r.chain) }; }
+  catch { return { fav: {}, times: {}, chain: {}, mine: {} }; }
 }
 function loadPicked(cfg: TrainerCfg): string[] {
   try { const a = JSON.parse(localStorage.getItem(cfg.pickKey) || 'null'); if (Array.isArray(a) && a.length) return a.filter((x) => x in cfg.options); } catch { /* nada */ }
@@ -96,7 +103,7 @@ export class Trainer {
   /** Tu lista de casos por aprender (la misma marca "Aprendiendo" de la biblioteca). */
   list = $state<string[]>([]);
   shuffle = $state(true);
-  store = $state<Store>({ fav: {}, times: {}, chain: {} });
+  store = $state<Store>({ fav: {}, times: {}, chain: {}, mine: {} });
 
   caseId = $state('');
   /** Guía para armar el caso. */
@@ -128,14 +135,66 @@ export class Trainer {
   private tRep = 0;
 
   // ---------- Algoritmo elegido ----------
-  algIndex(id: string) { return this.store.fav[id] ?? 0; }
-  algOf(id: string) { const o = this.cfg.options[id]; return o[this.algIndex(id)] ?? o[0]; }
-  optionsOf(id: string) { return this.cfg.options[id]; }
+  /** Cuál usas en ese caso (su identificador). */
+  algIndex(id: string): number { const k = this.store.fav[id] ?? 0; return this.optionsOf(id).some((o) => o.k === k) ? k : 0; }
+  algOf(id: string): string { return this.algByKey(id, this.algIndex(id)); }
+  /** Los que trae la app y después los tuyos. */
+  optionsOf(id: string): Option[] {
+    return [...this.cfg.options[id].map((alg, k) => ({ k, alg, mine: false })),
+      ...(this.store.mine[id] ?? []).filter((m) => !m.x).map((m) => ({ k: m.k, alg: m.alg, mine: true }))];
+  }
+  /** El texto de un algoritmo por su identificador, aunque ya lo hayas borrado (para tus tiempos viejos). */
+  algByKey(id: string, k: number): string {
+    return (k >= 100 ? this.store.mine[id]?.find((m) => m.k === k)?.alg : undefined) ?? this.cfg.options[id][k] ?? this.cfg.options[id][0];
+  }
+  isDeleted(id: string, k: number) { return k >= 100 && !this.optionsOf(id).some((o) => o.k === k); }
+  hasMine(id: string) { return this.optionsOf(id).some((o) => o.mine); }
+  usesMine(id: string) { return this.algIndex(id) >= 100; }
+  /** Tu promedio con un algoritmo en particular (últimos 12, uno por uno). */
+  avgWith(id: string, k: number): { n: number; avg: number } | null {
+    const xs = (this.store.times[id] ?? []).filter((r) => r.a === k);
+    const last = xs.slice(-12);
+    return last.length ? { n: xs.length, avg: last.reduce((a, r) => a + r.t, 0) / last.length } : null;
+  }
+  /** ¿Ya está en la lista de ese caso? */
+  findSame(id: string, alg: string): Option | null { return this.optionsOf(id).find((o) => sameAlg(o.alg, alg)) ?? null; }
+
+  /** Agrega un algoritmo tuyo y lo deja como el que usas. */
+  addMine(id: string, alg: string) {
+    const list = this.store.mine[id] ?? [];
+    // Si lo habías borrado, regresa con sus tiempos
+    const old = list.find((m) => m.x && sameAlg(m.alg, alg));
+    const k = old?.k ?? Math.max(99, ...list.map((m) => m.k)) + 1;
+    this.store.mine = { ...this.store.mine, [id]: old ? list.map((m) => (m === old ? { k, alg } : m)) : [...list, { k, alg }] };
+    this.setFav(id, k);
+  }
+  editMine(id: string, k: number, alg: string) {
+    // Si ya tiene tiempos, el corregido es otro algoritmo: los tiempos se quedan con el que los hizo
+    if ([...(this.store.times[id] ?? []), ...(this.store.chain[id] ?? [])].some((r) => r.a === k)) {
+      const used = this.algIndex(id);
+      this.removeMine(id, k); this.addMine(id, alg);
+      if (used !== k) this.setFav(id, used);
+      return;
+    }
+    this.store.mine = { ...this.store.mine, [id]: (this.store.mine[id] ?? []).map((m) => (m.k === k ? { k, alg } : m)) };
+    this.changed(id);
+  }
+  removeMine(id: string, k: number) {
+    const timed = [...(this.store.times[id] ?? []), ...(this.store.chain[id] ?? [])].some((r) => r.a === k);
+    const list = this.store.mine[id] ?? [];
+    this.store.mine = { ...this.store.mine, [id]: timed ? list.map((m) => (m.k === k ? { ...m, x: true as const } : m)) : list.filter((m) => m.k !== k) };
+    if (this.store.fav[id] === k) this.store.fav = { ...this.store.fav, [id]: 0 };
+    this.changed(id);
+  }
+  /** Se guardó un cambio en ese caso: si lo estás practicando, se vuelve a armar. */
+  private changed(id: string) {
+    this.save();
+    if (id === this.caseId && this.running) void this.prepare();
+  }
   get alg() { return this.algOf(this.caseId); }
   setFav(id: string, i: number) {
     this.store.fav = { ...this.store.fav, [id]: i };
-    this.save();
-    if (id === this.caseId && this.running) void this.prepare();
+    this.changed(id);
   }
   /** Estado del caso con tus colores (para el dibujo 3D) e interno del cubo. */
   userCase(id = this.caseId) { return caseFor(this.algOf(id)); }
@@ -193,7 +252,26 @@ export class Trainer {
   exportData() { return $state.snapshot(this.store); }
   importData(d: any) {
     if (!d || typeof d !== 'object') return;
-    this.store = { fav: { ...this.store.fav, ...(d.fav ?? {}) }, times: fix(d.times), chain: fix(d.chain) };
+    // Los del respaldo conservan su identificador (sus tiempos lo usan); los que solo están en este
+    // teléfono se agregan después con uno nuevo
+    const mine: Record<string, Mine[]> = {};
+    const fav: Record<string, number> = { ...this.store.fav };
+    for (const id of this.ids) {
+      const theirs: Mine[] = (Array.isArray(d.mine?.[id]) ? d.mine[id] : []).filter((m: any) => m && m.k >= 100 && typeof m.alg === 'string')
+        .filter((m: any) => { const r = readAlg(m.alg); if (!r.ok) return false; const s = solves(r.alg); return s.kind === this.cfg.kind && s.id === id; })
+        .map((m: any) => ({ k: m.k, alg: m.alg, ...(m.x ? { x: true as const } : {}) }));
+      const list = [...theirs];
+      for (const m of this.store.mine[id] ?? []) {
+        const same = list.find((o) => sameAlg(o.alg, m.alg));
+        if (same) { if (!m.x) delete same.x; if (fav[id] === m.k) fav[id] = same.k; continue; }
+        const k = list.some((o) => o.k === m.k) ? Math.max(99, ...list.map((o) => o.k)) + 1 : m.k;
+        if (fav[id] === m.k) fav[id] = k;
+        list.push({ ...m, k });
+      }
+      if (list.length) mine[id] = list;
+      if (typeof d.fav?.[id] === 'number') fav[id] = d.fav[id];
+    }
+    this.store = { fav, times: fix(d.times), chain: fix(d.chain), mine };
     this.save();
   }
   bestOf(id: string, mode: Mode = this.mode) { const t = this.timesOf(id, mode); return t.length ? Math.min(...t) : null; }
